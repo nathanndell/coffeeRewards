@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+<meta charset="utf-8">
+
+<title>Fima Coffee House Rewards</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=DM+Sans:wght@400;500;700&display=swap">
+
+<style>
+:root{
+  --bg:#F3EBDB; --surface:#FBF6EA; --ink:#1F3A2B; --muted:#5E6B5F;
+  --green:#1F5A34; --brown:#4A2A1A; --mustard:#D9A53A; --burgundy:#6E2A2E;
+  --card:var(--brown); --card-ink:#F3EBDB; --card-soft:#E9DDB8; --card-on-soft:#4A2A1A;
+  --s1:4px; --s2:8px; --s3:16px; --s4:24px; --s5:40px;
+  --r-md:16px; --r-lg:28px;
+  --serif:"Young Serif",Georgia,serif; --sans:"DM Sans","Helvetica Neue",Arial,sans-serif;
+  --shadow:0 1px 2px rgba(31,58,43,.12),0 6px 18px rgba(31,58,43,.08);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#17211B;--surface:#1F2C24;--ink:#F3EBDB;--muted:#B5BFB0;}
+}
+:root[data-theme="dark"]{--bg:#17211B;--surface:#1F2C24;--ink:#F3EBDB;--muted:#B5BFB0;}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--sans);min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--mustard);outline-offset:2px}
+h1,h2,h3{font-family:var(--serif);font-weight:400;margin:0;line-height:1.15;text-wrap:balance}
+p{margin:0;text-wrap:pretty}
+
+.tweaks{max-width:420px;margin:0 auto;padding:var(--s3) var(--s3) 0;display:grid;gap:var(--s2)}
+.tweaks summary{min-height:44px;display:flex;align-items:center;justify-content:flex-end;gap:var(--s2);color:var(--muted);cursor:pointer}
+.tweak-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.tweak-row>span{min-width:96px;color:var(--muted);font-size:14px}
+.seg{display:flex;gap:var(--s1);background:var(--surface);padding:var(--s1);border-radius:999px}
+.seg button{min-height:44px;min-width:44px;padding:0 var(--s3);border:0;border-radius:999px;background:transparent;transition:background .2s ease,color .2s ease}
+.seg button:hover{background:rgba(217,165,58,.25)}
+.seg button[aria-pressed="true"]{background:var(--green);color:#F3EBDB}
+.reset{min-height:44px;justify-self:start;padding:0 var(--s3);border:1px solid var(--muted);border-radius:999px;background:transparent}
+.reset:hover{background:var(--surface)}
+
+.app{max-width:420px;margin:var(--s3) auto 0;padding:0 var(--s3) calc(96px + env(safe-area-inset-bottom,0px));position:relative;min-height:70vh}
+.top{display:flex;justify-content:space-between;align-items:center;padding:var(--s3) 0}
+.brand{font-family:var(--serif);font-size:clamp(18px,5.5vw,24px);line-height:1.1;color:var(--green)}
+:root[data-theme="dark"] .brand{color:var(--mustard)}
+.greet{font-size:30px;margin-bottom:var(--s4)}
+
+/* Stamps: every stamp is a flexible circle that fills its container and
+   shrinks to fit, so it works for ANY number of stamps without editing JS.
+   --stamp-gap controls spacing; --stamp-max caps how big a stamp gets.
+   To allow more/fewer stamps just change S.goal in the script. */
+:root{--stamp-gap:var(--s2);--stamp-max:46px}
+.stamp{
+  flex:1 1 0;min-width:0;max-width:var(--stamp-max);aspect-ratio:1/1;
+  border-radius:50%;display:grid;place-items:center;
+  border:2px dashed color-mix(in srgb,var(--card-ink) 45%,transparent);color:transparent;
+}
+.stamp svg{width:58%;height:58%}
+.pill .stamp{border-color:color-mix(in srgb,var(--card-on-soft) 40%,transparent)}
+.stamp.on{border:0;background:var(--card-ink);color:var(--card)}
+.pill .stamp.on{background:var(--card-on-soft);color:var(--card-soft)}
+.stamp.new{animation:pop .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+
+.stampcard{background:var(--card);color:var(--card-ink);border-radius:var(--r-lg);padding:var(--s4);box-shadow:var(--shadow);display:grid;gap:var(--s4)}
+.stampcard .msg{font-size:20px;line-height:1.3;max-width:15ch}
+.foot{display:flex;justify-content:space-between;align-items:flex-end;gap:var(--s3)}
+.scanicon{width:44px;height:44px;flex:none}
+.pill{display:flex;gap:var(--stamp-gap);background:var(--card-soft);border-radius:999px;padding:var(--s2);align-items:center}
+
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s3);justify-items:center}
+/* grid stamps keep a fixed size (they wrap onto rows, so no overflow risk) */
+.grid .stamp{flex:none;max-width:none;width:44px;height:44px}
+
+.path{position:relative;display:flex;justify-content:space-between;align-items:center;padding:var(--s2) 0}
+.path::before{content:"";position:absolute;left:0;right:0;top:50%;height:3px;background:color-mix(in srgb,var(--card-ink) 30%,transparent);transform:translateY(-50%);border-radius:2px}
+.path .fill{position:absolute;left:0;top:50%;height:3px;background:var(--mustard);transform:translateY(-50%);border-radius:2px;transition:width .4s ease;width:calc(var(--prog,0) * 100%)}
+.path .stamp{position:relative;z-index:1;background:var(--card);flex:1 1 0;max-width:34px}
+.path .stamp.on{background:var(--mustard);color:var(--brown)}
+.path .stamp.last{flex:0 0 auto;width:44px;height:44px;max-width:none;border:2px solid var(--mustard);color:var(--mustard)}
+.path .stamp.last.on{background:var(--mustard);color:var(--brown)}
+
+.cta{width:100%;min-height:56px;border:0;border-radius:999px;background:var(--mustard);color:#2B1A0E;font-weight:700;font-size:18px;margin-top:var(--s4);transition:transform .2s ease,box-shadow .2s ease,filter .2s ease;box-shadow:var(--shadow)}
+.cta:hover{filter:brightness(1.05);transform:translateY(-1px)}
+.cta:active{transform:translateY(1px) scale(.99)}
+.cta:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.cta.ready{background:var(--green);color:#F3EBDB}
+.note{margin-top:var(--s3);color:var(--muted);text-align:center}
+
+.reward{background:var(--surface);border-radius:var(--r-md);padding:var(--s3);box-shadow:var(--shadow);display:flex;gap:var(--s3);align-items:center;margin-bottom:var(--s3)}
+.reward .badge{width:48px;height:48px;border-radius:50%;background:var(--green);color:#F3EBDB;display:grid;place-items:center;flex:none}
+.reward.done .badge{background:transparent;border:2px dashed var(--muted);color:var(--muted)}
+.reward h3{font-size:20px}
+.reward p{color:var(--muted);font-size:16px}
+.reward .grow{flex:1}
+.reward button{min-height:44px;padding:0 var(--s3);border-radius:999px;border:0;background:var(--green);color:#F3EBDB;font-weight:700}
+.reward button:hover{filter:brightness(1.15)}
+.sub{font-size:20px;margin:var(--s4) 0 var(--s3)}
+
+nav{position:fixed;left:0;right:0;bottom:0;padding:var(--s2) var(--s3) calc(var(--s2) + env(safe-area-inset-bottom,0px));background:var(--surface);box-shadow:0 -1px 0 rgba(31,58,43,.12)}
+nav .in{max-width:420px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
+nav button{min-height:52px;border:0;border-radius:var(--r-md);background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:500;color:var(--muted);transition:background .2s ease,color .2s ease}
+nav button:hover{background:rgba(217,165,58,.2)}
+nav button[aria-current="page"]{background:var(--green);color:#F3EBDB}
+nav svg{width:22px;height:22px}
+
+dialog{border:0;border-radius:var(--r-lg);padding:var(--s4);background:var(--surface);color:var(--ink);width:min(92vw,360px);text-align:center;box-shadow:var(--shadow)}
+dialog::backdrop{background:rgba(31,26,20,.55)}
+dialog h2{font-size:24px;margin-bottom:var(--s2)}
+.qr{width:200px;height:200px;margin:var(--s3) auto;background:#FBF6EA;border-radius:var(--r-md);padding:var(--s2)}
+dialog .cta{margin-top:var(--s2)}
+.link{min-height:44px;margin-top:var(--s2);background:transparent;border:0;color:var(--muted);text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translate(-50%,16px);background:var(--ink);color:var(--bg);padding:var(--s3) var(--s4);border-radius:999px;opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease;white-space:nowrap}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+
+</head>
+
+<body>
+
+<details class="tweaks" id="tweaks">
+  <summary aria-label="Design options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></summary>
+  <div class="tweak-row"><span>Stamp layout</span><div class="seg" data-key="layout"><button data-v="pill">Pill</button><button data-v="grid">Grid</button><button data-v="path">Path</button></div></div>
+  <div class="tweak-row"><span>Card colour</span><div class="seg" data-key="color"><button data-v="brown">Brown</button><button data-v="green">Green</button><button data-v="mustard">Mustard</button></div></div>
+  <div class="tweak-row"><span>Stamps per coffee</span><div class="seg" data-key="goal"><button data-v="6">6</button><button data-v="8">8</button><button data-v="10">10</button></div></div>
+  <button class="reset" id="reset">Reset progress</button>
+
+</details>
+
+<main class="app" id="app"></main>
+
+<nav aria-label="Main"><div class="in">
+  <button data-tab="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg>Card</button>
+  <button data-tab="rewards"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h16v4H4zM6 12v8h12v-8M12 8v12M12 8c-2 0-4-1-4-3s3-2 4 3c1-5 4-5 4-3s-2 3-4 3"/></svg>Rewards</button>
+
+</div></nav>
+
+<dialog id="qr" aria-labelledby="qrt">
+  <h2 id="qrt">Show this at the counter</h2>
+  <p>Your barista scans it to add a stamp.</p>
+  <svg class="qr" id="qrsvg" viewBox="0 0 21 21" role="img" aria-label="Placeholder QR code"></svg>
+  <button class="cta" id="scan" style="margin-top:0">Barista scanned it</button>
+  <button class="link" id="qrclose">Close</button>
+
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+var CUP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M9 3v2M12 3v2"/></svg>';
+var SCAN='<svg class="scanicon" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M8 16V10a2 2 0 0 1 2-2h6M28 8h6a2 2 0 0 1 2 2v6M36 28v6a2 2 0 0 1-2 2h-6M16 36h-6a2 2 0 0 1-2-2v-6"/><path d="M15 15v14M19 15v14M23 15v14M27 15v14M31 15v14" stroke-width="2"/></svg>';
+var COLORS={brown:['#4A2A1A','#F3EBDB','#E9DDB8','#4A2A1A'],green:['#1F5A34','#F3EBDB','#CFE0C8','#1F3A2B'],mustard:['#D9A53A','#2B1A0E','#6E2A2E','#F3EBDB']};
+var KEY='fima-v1';
+var S={layout:'pill',color:'brown',goal:8,tab:'card',n:3,history:[]};
+try{var saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved)S=Object.assign(S,saved);}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+var $=function(id){return document.getElementById(id)};
+var lastNew=-1;
+
+function stamps(cls,total,n){var h='';for(var i=0;i<total;i++){h+='<span class="stamp '+(i<n?'on':'')+(i===lastNew?' new':'')+(cls&&i===total-1?' last':'')+'">'+CUP+'</span>';}return h;}
+function card(){
+  var g=S.goal,n=Math.min(S.n,g),left=g-n,msg=left>0?(left+' more stamp'+(left>1?'s':'')+' for a free coffee'):'Your free coffee is ready';
+  var vis;
+  if(S.layout==='grid')vis='<div class="grid" role="img" aria-label="'+n+' of '+g+' stamps">'+stamps(0,g,n)+'</div>';
+  else if(S.layout==='path')vis='<div class="path" role="img" aria-label="'+n+' of '+g+' stamps" style="--prog:'+(n/g)+'"><div class="fill"></div>'+stamps(1,g,n)+'</div>';
+  else vis='<div class="pill" role="img" aria-label="'+n+' of '+g+' stamps">'+stamps(0,g,n)+'</div>';
+  return '<section class="stampcard" aria-label="Stamp card">'+vis+'<div class="foot"><p class="msg">'+msg+'</p>'+SCAN+'</div></section>';
+}
+function home(){
+  var ready=S.n>=S.goal;
+  return '<header class="top"><span class="brand">Fima Coffee House Rewards</span></header><h1 class="greet">Good to see you</h1>'+card()+
+   (ready?'<button class="cta ready" id="redeem">Redeem free coffee</button><p class="note">Show your barista this screen.</p>'
+         :'<button class="cta" id="collect">Collect a stamp</button>');
+}
+function rewards(){
+  var ready=S.n>=S.goal,left=S.goal-S.n,h='<header class="top"><span class="brand">Fima Coffee House Rewards</span></header><h1 class="greet">Rewards</h1>';
+  h+=ready?'<div class="reward"><span class="badge">'+CUP+'</span><div class="grow"><h3>Free coffee</h3><p>Ready to use</p></div><button id="redeem2">Redeem</button></div>'
+          :'<div class="reward done"><span class="badge">'+CUP+'</span><div class="grow"><h3>Free coffee</h3><p>'+left+' more stamp'+(left>1?'s':'')+' to unlock</p></div></div>';
+  h+='<h2 class="sub">Redeemed</h2>';
+  if(!S.history.length)h+='<p class="note" style="text-align:left;margin:0">Nothing redeemed yet. Your first free coffee will show up here.</p>';
+  S.history.slice().reverse().forEach(function(d){h+='<div class="reward done"><span class="badge">'+CUP+'</span><div class="grow"><h3>Free coffee</h3><p>'+d+'</p></div></div>';});
+  return h;
+}
+function render(){
+  var c=COLORS[S.color];var r=document.documentElement.style;
+  r.setProperty('--card',c[0]);r.setProperty('--card-ink',c[1]);r.setProperty('--card-soft',c[2]);r.setProperty('--card-on-soft',c[3]);
+  $('app').innerHTML=S.tab==='card'?home():rewards();
+  document.querySelectorAll('nav button').forEach(function(b){if(b.dataset.tab===S.tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  document.querySelectorAll('.seg').forEach(function(sg){sg.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(S[sg.dataset.key])===b.dataset.v);});});
+  var col=$('app').querySelector('#collect'),rd=$('app').querySelector('#redeem'),rd2=$('redeem2');
+  if(col)col.onclick=function(){$('qr').showModal();};
+  if(rd)rd.onclick=redeem;if(rd2)rd2.onclick=redeem;
+  lastNew=-1;save();
+}
+function toast(t){var el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(function(){el.classList.remove('show');},2800);}
+function redeem(){
+  S.n=Math.max(0,S.n-S.goal);
+  S.history.push(new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}));
+  render();toast('Free coffee redeemed');
+}
+$('scan').onclick=function(){
+  $('qr').close();
+  if(S.n>=S.goal){toast('Redeem your free coffee first');return;}
+  S.n+=1;S.tab='card';render();
+  var i=S.n-1;var el=$('app').querySelectorAll('.stamp')[i];if(el)el.classList.add('new');
+  toast(S.n>=S.goal?'Free coffee unlocked':'Stamp added');
+};
+$('qrclose').onclick=function(){$('qr').close();};
+document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){S.tab=b.dataset.tab;render();};});
+document.querySelectorAll('.seg button').forEach(function(b){b.onclick=function(){
+  var k=b.parentNode.dataset.key,v=b.dataset.v;S[k]=k==='goal'?+v:v;
+  if(k==='goal'&&S.n>S.goal)S.n=S.goal;render();};});
+$('reset').onclick=function(){S.n=0;S.history=[];render();};
+// placeholder QR pattern (not a scannable code)
+(function(){var s='',x=7;function f(){x=(x*1103515245+12345)&0x7fffffff;return x%100<48;}
+ function fi(a,b){return (a<7&&b<7)||(a>13&&b<7)||(a<7&&b>13);}
+ for(var a=0;a<21;a++)for(var b=0;b<21;b++){var on;
+  if(fi(a,b)){var ra=a%14,rb=b%14;on=(ra===0||ra===6||rb===0||rb===6)||(ra>=2&&ra<=4&&rb>=2&&rb<=4);if(a>13)on=(a-14===0||a-14===6||b===0||b===6)||((a-14)>=2&&(a-14)<=4&&b>=2&&b<=4);if(b>13)on=(a===0||a===6||b-14===0||b-14===6)||(a>=2&&a<=4&&(b-14)>=2&&(b-14)<=4);}
+  else on=f();
+  if(on)s+='<rect x="'+b+'" y="'+a+'" width="1" height="1" fill="#1F1A14"/>';}
+ $('qrsvg').innerHTML=s;})();
+render();
+</script>
+
+</body>
+
+</html>
