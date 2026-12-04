@@ -38,7 +38,13 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
   });
   const base = `http://127.0.0.1:${port}`;
   const page = await fetch(base + '/');
-  assert.match(await page.text(), /rel="manifest" href="\/manifest.webmanifest"/);
+  const html = await page.text();
+  assert.match(html, /rel="manifest" href="\/manifest.webmanifest"/);
+  assert.match(page.headers.get('cache-control'), /no-cache/);
+  const iconData = html.match(/rel="apple-touch-icon" sizes="180x180" href="data:image\/png;base64,([^"]+)"/);
+  assert.ok(iconData, 'the iOS icon must be embedded in the page');
+  const iconFile = fs.readFileSync(path.join(tmp, 'public/icons/apple-touch-icon.png'));
+  assert.deepEqual(Buffer.from(iconData[1], 'base64'), iconFile);
   const manifestResponse = await fetch(base + '/manifest.webmanifest');
   assert.equal(manifestResponse.status, 200);
   assert.match(manifestResponse.headers.get('content-type'), /manifest\+json|application\/json/);
