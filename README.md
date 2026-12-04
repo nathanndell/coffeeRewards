@@ -19,6 +19,16 @@ Open `http://localhost:3000`. Run the automated QR and API checks with `npm test
 
 Both devices must reach the same running server. Camera access requires HTTPS (or localhost) and a browser supporting `BarcodeDetector`; some browsers, including Safari versions without this API, must use manual entry. A plain static website host cannot run the API.
 
+## Install the PWA on a phone
+
+This is an installable web app, not an app-store build. The Node server must be running and reachable through HTTPS from the phone; Supabase stores the data but does not host this server. Use the same HTTPS address for both devices. On Android, open the address in Chrome and use its menu to choose **Install app** or **Add to Home screen**. On iPhone, open it in Safari, tap **Share**, then **Add to Home Screen**. Labels may vary with browser and OS versions.
+
+A Codespace forwarded HTTPS port can be used temporarily for testing; make sure the phone can access it, and remember the app stops working when the Codespace/server stops. A publicly accessible port exposes this prototype and its known default staff passcode, so use dummy data only and make the port private again afterwards. For continued testing, use a stable HTTPS address and a running backend.
+
+The installed app needs a network connection to fetch a card, display its QR, add stamps and redeem. The service worker caches only a generic offline message, not customer or API data. If a connection fails while the app is already open, it warns that the displayed card may be out of date. Camera scanning still depends on browser support and camera permission.
+
+Customer identity currently lives in browser storage, tied to the app's origin and storage context. Changing the URL, clearing storage, changing phones, or installing on iOS (where the home-screen app can have separate storage from Safari) may create a new test card. Customer recovery and account support are needed before using real rewards. Icons are derived from the supplied 225×225 logo; a larger source would look sharper.
+
 ## Connect a Supabase PostgreSQL database for testing
 
 The Node backend must continue running: the app does not connect directly to Supabase. Use a separate Supabase project for test data.

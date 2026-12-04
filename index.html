@@ -9,6 +9,11 @@
 <title>Fima Coffee House Rewards</title>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F5A34">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fima Rewards">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=DM+Sans:wght@400;500;700&display=swap">
 
@@ -40,6 +45,7 @@ p{margin:0;text-wrap:pretty}
 .brand{font-family:var(--serif);font-size:clamp(18px,5.5vw,24px);line-height:1.1;color:var(--green)}
 :root[data-theme="dark"] .brand{color:var(--mustard)}
 .greet{font-size:30px;margin-bottom:var(--s5)}
+.connection-status{max-width:420px;margin:var(--s3) auto 0;padding:var(--s2) var(--s3);background:#f6dfaa;color:#2B1A0E;border-radius:var(--r-md)}
 
 /* Stamps: every stamp is a flexible circle that fills its container and
    shrinks to fit, so it works for ANY number of stamps without editing JS.
@@ -120,6 +126,7 @@ dialog .cta{margin-top:var(--s2)}
 
 <body>
 
+<p class="connection-status" id="connectionstatus" role="status" hidden></p>
 <main class="app" id="app"></main>
 
 <nav aria-label="Main"><div class="in">
@@ -189,7 +196,7 @@ function getCid(){
 var CID=getCid();
 
 /* ----- State (server is the source of truth; this mirrors it) ----- */
-var S={tab:'card',layout:STAMP_LAYOUT,color:CARD_COLOR,goal:STAMPS_PER_COFFEE,n:0,history:[]};
+var S={tab:'card',layout:STAMP_LAYOUT,color:CARD_COLOR,goal:STAMPS_PER_COFFEE,n:0,history:[],loaded:false};
 var PASSCODE=null;      // set after staff sign-in
 var currentCust=null;   // customer currently loaded in the staff view
 
@@ -208,8 +215,13 @@ function apiPost(p,body){ return api(p,{method:'POST',headers:{'Content-Type':'a
 /* Pull the latest customer state from the server and re-render. */
 function refresh(){
   return apiGet('/api/customer/'+encodeURIComponent(CID)).then(function(c){
-    S.n=c.stamps; S.history=c.history; S.goal=c.goal; render();
-  }).catch(function(){});
+    S.n=c.stamps; S.history=c.history; S.goal=c.goal; S.loaded=true;
+    $('connectionstatus').hidden=true; render();
+  }).catch(function(){
+    var status=$('connectionstatus');
+    status.textContent=S.loaded ? 'Unable to connect. Your card may be out of date; stamps and rewards need a connection.' : 'Unable to load your card. Check your connection and try again.';
+    status.hidden=false;
+  });
 }
 
 var $=function(id){return document.getElementById(id)};
@@ -217,6 +229,7 @@ var lastNew=-1;
 
 function stamps(cls,total,n){var h='';for(var i=0;i<total;i++){h+='<span class="stamp '+(i<n?'on':'')+(i===lastNew?' new':'')+(cls&&i===total-1?' last':'')+'">'+CUP+'</span>';}return h;}
 function card(){
+  if(!S.loaded)return '<p class="note">Loading your card…</p>';
   var g=S.goal,n=Math.min(S.n,g),left=g-n,msg=left>0?(left+' more stamp'+(left>1?'s':'')+' for a free coffee'):'Your free coffee is ready';
   var vis;
   if(S.layout==='grid')vis='<div class="grid" role="img" aria-label="'+n+' of '+g+' stamps">'+stamps(0,g,n)+'</div>';
@@ -232,6 +245,7 @@ function home(){
 }
 function rewards(){
   var ready=S.n>=S.goal,left=S.goal-S.n,h='<header class="top"><span class="brand">Fima Coffee House Rewards</span></header><h1 class="greet">Rewards</h1>';
+  if(!S.loaded)return h+'<p class="note">Loading your rewards…</p>';
   h+=ready?'<div class="reward"><span class="badge">'+CUP+'</span><div class="grow"><h3>Free coffee</h3><p>Ready to use — ask your barista to redeem.</p></div></div>'
           :'<div class="reward done"><span class="badge">'+CUP+'</span><div class="grow"><h3>Free coffee</h3><p>'+left+' more stamp'+(left>1?'s':'')+' to unlock</p></div></div>';
   h+='<h2 class="sub">Redeemed</h2>';
@@ -335,6 +349,9 @@ document.querySelectorAll('nav button[data-tab]').forEach(function(b){b.onclick=
 $('staffbtn').onclick=openStaffLogin;
 
 /* ----- Boot ----- */
+if('serviceWorker' in navigator){
+  window.addEventListener('load',function(){ navigator.serviceWorker.register('/sw.js').catch(function(err){console.warn('Offline support unavailable:',err);}); });
+}
 render();
 refresh();
 // Light poll so the customer's card updates shortly after a staff scan.
