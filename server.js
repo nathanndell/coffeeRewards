@@ -1,11 +1,13 @@
 // Fima Coffee House rewards - backend API
 // Option 2: the shop's staff scans the customer's QR code to add a stamp / redeem.
-// MVP data store is a JSON file (swap for a real DB later; the API stays the same).
+// Uses PostgreSQL when DATABASE_URL is set, otherwise a local prototype JSON store.
 
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const QRCode = require('qrcode');
+const { Pool } = require('pg');
+const postgresStore = require('./db/postgres-store');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
@@ -25,6 +27,12 @@ function loadStore() {
 }
 
 let store = loadStore();
+// A database URL is server-side only. Never fall back to local storage on connection errors.
+const database = process.env.DATABASE_URL
+  ? postgresStore(new Pool({ connectionString: process.env.DATABASE_URL, max: 5 }), store.goal)
+  : null;
+const staffPasscode = process.env.STAFF_PASSCODE || store.staffPasscode;
+
 
 function saveStore() {
   try {
@@ -43,8 +51,8 @@ function todayLabel() {
 }
 
 function getCustomer(id) {
-  if (!store.customers[id]) {
-    store.customers[id] = { id, stamps: 0, history: [], createdAt: new Date().toISOString() };
+  if (!Object.prototype.hasOwnProperty.call(store.customers, id)) {
+    Object.defineProperty(store.customers, id, { value: { id, stamps: 0, history: [], createdAt: new Date().toISOString() }, writable: true, enumerable: true, configurable: true });
     saveStore();
   }
   return store.customers[id];
@@ -65,7 +73,7 @@ app.get('/api/config', (req, res) => res.json({ goal: store.goal }));
 // Verify a staff passcode (used by the staff sign-in screen).
 app.post('/api/staff/verify', (req, res) => {
   const passcode = req.body && req.body.passcode;
-  if (passcode !== store.staffPasscode) {
+  if (passcode !== staffPasscode) {
     return res.status(401).json({ error: 'Invalid staff passcode' });
   }
   res.json({ ok: true });
@@ -84,49 +92,71 @@ app.get('/api/qr/:id', async (req, res) => {
   }
 });
 
+function validCustomerId(id) {
+  return typeof id === 'string' && id.length > 0 && id.length <= 128 && /^[a-zA-Z0-9_-]+$/.test(id);
+}
+
 // Fetch a customer (auto-created on first scan).
-app.get('/api/customer/:id', (req, res) => {
-  const c = getCustomer(String(req.params.id));
-  res.json(publicView(c));
+app.get('/api/customer/:id', async (req, res, next) => {
+  const id = req.params.id;
+  if (!validCustomerId(id)) return res.status(400).json({ error: 'Invalid customerId' });
+  try {
+    const c = database ? await database.getCustomer(id) : getCustomer(id);
+    res.json(publicView(c));
+  } catch (err) { next(err); }
 });
 
 // Staff authorisation: passcode must accompany mutating requests.
 function staffAuthorized(req, res) {
   const passcode = req.body && req.body.passcode;
-  if (passcode !== store.staffPasscode) {
+  if (passcode !== staffPasscode) {
     res.status(401).json({ error: 'Invalid staff passcode' });
     return false;
   }
   return true;
 }
 
-// Add a stamp for a customer.
-app.post('/api/stamp', (req, res) => {
+// Conditional database updates make competing stamps and redemptions atomic.
+app.post('/api/stamp', async (req, res, next) => {
   if (!staffAuthorized(req, res)) return;
   const id = req.body && req.body.customerId;
-  if (!id) return res.status(400).json({ error: 'Missing customerId' });
-  const c = getCustomer(id);
-  if (c.stamps >= store.goal) {
-    return res.status(409).json({ error: 'ALREADY_FULL', ...publicView(c) });
-  }
-  c.stamps += 1;
-  saveStore();
-  res.json(publicView(c));
+  if (!validCustomerId(id)) return res.status(400).json({ error: 'Invalid customerId' });
+  try {
+    if (database) {
+      const c = await database.stamp(id);
+      if (!c) return res.status(409).json({ error: 'ALREADY_FULL', ...publicView(await database.getCustomer(id)) });
+      return res.json(publicView(c));
+    }
+    const c = getCustomer(id);
+    if (c.stamps >= store.goal) return res.status(409).json({ error: 'ALREADY_FULL', ...publicView(c) });
+    c.stamps += 1;
+    saveStore();
+    res.json(publicView(c));
+  } catch (err) { next(err); }
 });
 
-// Redeem a free coffee for a customer.
-app.post('/api/redeem', (req, res) => {
+app.post('/api/redeem', async (req, res, next) => {
   if (!staffAuthorized(req, res)) return;
   const id = req.body && req.body.customerId;
-  if (!id) return res.status(400).json({ error: 'Missing customerId' });
-  const c = getCustomer(id);
-  if (c.stamps < store.goal) {
-    return res.status(400).json({ error: 'NOT_READY', ...publicView(c) });
-  }
-  c.stamps -= store.goal;
-  c.history.push(todayLabel());
-  saveStore();
-  res.json(publicView(c));
+  if (!validCustomerId(id)) return res.status(400).json({ error: 'Invalid customerId' });
+  try {
+    if (database) {
+      const c = await database.redeem(id, todayLabel());
+      if (!c) return res.status(400).json({ error: 'NOT_READY', ...publicView(await database.getCustomer(id)) });
+      return res.json(publicView(c));
+    }
+    const c = getCustomer(id);
+    if (c.stamps < store.goal) return res.status(400).json({ error: 'NOT_READY', ...publicView(c) });
+    c.stamps -= store.goal;
+    c.history.push(todayLabel());
+    saveStore();
+    res.json(publicView(c));
+  } catch (err) { next(err); }
 });
 
-app.listen(PORT, () => console.log(`Fima rewards server listening on http://localhost:${PORT}`));
+app.use((err, req, res, next) => {
+  console.error('Request failed:', err.message);
+  res.status(500).json({ error: 'Service unavailable' });
+});
+
+app.listen(PORT, () => console.log(`Fima rewards server listening on port ${PORT} (${database ? 'PostgreSQL' : 'local JSON'})`));

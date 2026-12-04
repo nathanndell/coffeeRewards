@@ -13,13 +13,14 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fima-test-'));
   fs.copyFileSync(path.join(__dirname, '../server.js'), path.join(tmp, 'server.js'));
   fs.copyFileSync(path.join(__dirname, '../index.html'), path.join(tmp, 'index.html'));
+  fs.cpSync(path.join(__dirname, '../db'), path.join(tmp, 'db'), { recursive: true });
   const port = await new Promise((resolve, reject) => {
     const s = net.createServer();
     s.on('error', reject);
     s.listen(0, '127.0.0.1', () => { const port = s.address().port; s.close(() => resolve(port)); });
   });
   const child = spawn(process.execPath, [path.join(tmp, 'server.js')], {
-    env: { ...process.env, PORT: String(port), NODE_PATH: path.join(__dirname, '../node_modules') },
+    env: { ...process.env, DATABASE_URL: '', STAFF_PASSCODE: '', PORT: String(port), NODE_PATH: path.join(__dirname, '../node_modules') },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   t.after(async () => {
