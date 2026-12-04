@@ -69,6 +69,9 @@ function publicView(c) {
   return { id: c.id, stamps: c.stamps, history: c.history, goal: store.goal };
 }
 
+// Serve the installed browser decoder locally; no external CDN is needed.
+app.get('/assets/jsqr.js', (req, res) => res.sendFile(require.resolve('jsqr')));
+
 // Serve the single-page frontend.
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 

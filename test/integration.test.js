@@ -50,6 +50,9 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
     const image = PNG.sync.read(Buffer.from(await response.arrayBuffer()));
     assert.equal(`${image.width}x${image.height}`, icon.sizes);
   }
+  const decoder = await fetch(base + '/assets/jsqr.js');
+  assert.equal(decoder.status, 200);
+  assert.match(await decoder.text(), /jsQR/);
   const worker = await fetch(base + '/sw.js');
   assert.equal(worker.status, 200);
   assert.match(worker.headers.get('cache-control'), /no-cache/);
