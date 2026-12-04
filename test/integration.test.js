@@ -14,6 +14,7 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
   fs.copyFileSync(path.join(__dirname, '../server.js'), path.join(tmp, 'server.js'));
   fs.copyFileSync(path.join(__dirname, '../index.html'), path.join(tmp, 'index.html'));
   fs.cpSync(path.join(__dirname, '../db'), path.join(tmp, 'db'), { recursive: true });
+  fs.cpSync(path.join(__dirname, '../public'), path.join(tmp, 'public'), { recursive: true });
   const port = await new Promise((resolve, reject) => {
     const s = net.createServer();
     s.on('error', reject);
@@ -36,7 +37,25 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
     child.once('exit', code => { clearTimeout(timer); reject(new Error(`Server exited: ${code}`)); });
   });
   const base = `http://127.0.0.1:${port}`;
+  const page = await fetch(base + '/');
+  assert.match(await page.text(), /rel="manifest" href="\/manifest.webmanifest"/);
+  const manifestResponse = await fetch(base + '/manifest.webmanifest');
+  assert.equal(manifestResponse.status, 200);
+  assert.match(manifestResponse.headers.get('content-type'), /manifest\+json|application\/json/);
+  const manifest = await manifestResponse.json();
+  assert.equal(manifest.display, 'standalone');
+  for (const icon of manifest.icons) {
+    const response = await fetch(base + icon.src);
+    assert.equal(response.status, 200);
+    const image = PNG.sync.read(Buffer.from(await response.arrayBuffer()));
+    assert.equal(`${image.width}x${image.height}`, icon.sizes);
+  }
+  const worker = await fetch(base + '/sw.js');
+  assert.equal(worker.status, 200);
+  assert.match(worker.headers.get('cache-control'), /no-cache/);
+  assert.equal((await fetch(base + '/offline.html')).status, 200);
   const id = '8d965ac1-133c-4381-a6bc-cb6ef37d5ec0';
+  assert.match((await fetch(`${base}/api/customer/${id}`)).headers.get('cache-control'), /no-store/);
   const qr = await fetch(`${base}/api/qr/${id}`);
   assert.equal(qr.status, 200);
   assert.match(qr.headers.get('content-type'), /^image\/png/);

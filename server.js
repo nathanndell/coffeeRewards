@@ -45,6 +45,13 @@ function saveStore() {
 
 const app = express();
 app.use(express.json());
+// Always check for a fresh worker and never let HTTP caches store private API data.
+app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest')) res.setHeader('Cache-Control', 'no-cache');
+  }
+}));
 
 function todayLabel() {
   return new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
