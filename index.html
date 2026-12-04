@@ -134,7 +134,7 @@ dialog .cta{margin-top:var(--s2)}
 <dialog id="qr" aria-labelledby="qrt">
   <h2 id="qrt">Your code</h2>
   <p>Show this to your barista to collect a stamp or redeem a free coffee.</p>
-  <canvas class="qr" id="qrcanvas" width="220" height="220"></canvas>
+  <img class="qr" id="qrimage" alt="Your customer QR code" width="220" height="220">
   <p class="note" id="qrtag" style="margin-top:0"></p>
   <button class="link" id="qrclose">Close</button>
 </dialog>
@@ -168,7 +168,6 @@ dialog .cta{margin-top:var(--s2)}
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
 <script>
 var CUP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M9 3v2M12 3v2"/></svg>';
 var SCAN='<svg class="scanicon" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M8 16V10a2 2 0 0 1 2-2h6M28 8h6a2 2 0 0 1 2 2v6M36 28v6a2 2 0 0 1-2 2h-6M16 36h-6a2 2 0 0 1-2-2v-6"/><path d="M15 15v14M19 15v14M23 15v14M27 15v14M31 15v14" stroke-width="2"/></svg>';
@@ -256,11 +255,9 @@ function toast(t){var el=$('toast');el.textContent=t;el.classList.add('show');se
 function showMyCode(){
   $('qr').showModal();
   var tag=$('qrtag'); if(tag)tag.textContent='Code: '+CID;
-  var cv=$('qrcanvas');
-  if(window.QRCode && cv){
-    try{ window.QRCode.toCanvas(cv,CID,function(){}); return; }catch(e){}
-  }
-  if(tag)tag.textContent='Code: '+CID; // fallback if QR lib unavailable
+  var image=$('qrimage');
+  image.onerror=function(){ tag.textContent='QR unavailable. Give your barista this code: '+CID; };
+  image.src='/api/qr/'+encodeURIComponent(CID);
 }
 
 /* ----- Staff: sign-in ----- */
@@ -281,14 +278,15 @@ $('staffsignin').onclick=function(){
 /* ----- Staff: scanner ----- */
 function openStaff(){ $('staff').showModal(); resetStaffView(); }
 function resetStaffView(){ $('staffinfo').textContent=''; $('staffactions').style.display='none'; $('staffcode').value=''; stopCam(); $('scanbox').textContent='Camera off'; }
-$('staffclose').onclick=function(){ stopCam(); $('staff').close(); };
+$('staffclose').onclick=function(){ $('staff').close(); };
+$('staff').addEventListener('close',function(){ stopCam(); PASSCODE=null; currentCust=null; });
 $('stafflookup').onclick=function(){ var id=$('staffcode').value.trim(); if(id)loadCustomer(id); };
 
 function loadCustomer(id){
   apiGet('/api/customer/'+encodeURIComponent(id)).then(function(c){
     currentCust=id;
     var full=c.stamps>=c.goal;
-    $('staffinfo').innerHTML='<strong>'+id+'</strong><br>'+c.stamps+' / '+c.goal+' stamps'+(c.history.length?(' &middot; '+c.history.length+' redeemed'):'');
+    $('staffinfo').textContent=id+' — '+c.stamps+' / '+c.goal+' stamps'+(c.history.length?(' · '+c.history.length+' redeemed'):'');
     $('staffactions').style.display='flex';
     $('staffadd').disabled=full;
     $('staffredeem').disabled=!full;

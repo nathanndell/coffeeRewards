@@ -5,6 +5,7 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const QRCode = require('qrcode');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
@@ -68,6 +69,19 @@ app.post('/api/staff/verify', (req, res) => {
     return res.status(401).json({ error: 'Invalid staff passcode' });
   }
   res.json({ ok: true });
+});
+
+// Generate a QR locally instead of relying on a third-party browser script.
+app.get('/api/qr/:id', async (req, res) => {
+  const id = req.params.id;
+  if (!id || id.length > 128) return res.status(400).json({ error: 'Invalid customer code' });
+  try {
+    const image = await QRCode.toBuffer(id, { type: 'png', width: 440, margin: 4 });
+    res.type('png').set('Cache-Control', 'no-store').send(image);
+  } catch (err) {
+    console.error('Could not generate QR code:', err.message);
+    res.status(500).json({ error: 'Could not generate QR code' });
+  }
 });
 
 // Fetch a customer (auto-created on first scan).
