@@ -163,7 +163,7 @@ dialog .cta{margin-top:var(--s2)}
     <button class="cta" id="stafflookup" style="margin-top:0;width:auto;padding:0 var(--s3)">Lookup</button>
   </div>
   <button class="link" id="staffcam" style="margin-top:var(--s2)">Start camera scan</button>
-  <div class="scanbox" id="scanbox">Camera off</div>
+  <div class="scanbox" id="scanbox" role="status" aria-live="polite">Camera off</div>
   <div class="staffinfo" id="staffinfo"></div>
   <div class="staffrow" id="staffactions" style="display:none;gap:var(--s2)">
     <button class="cta" id="staffadd" style="margin-top:0;flex:1">Add stamp</button>
@@ -174,6 +174,7 @@ dialog .cta{margin-top:var(--s2)}
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="/assets/jsqr.js"></script>
 <script>
 var CUP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M9 3v2M12 3v2"/></svg>';
 var SCAN='<svg class="scanicon" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M8 16V10a2 2 0 0 1 2-2h6M28 8h6a2 2 0 0 1 2 2v6M36 28v6a2 2 0 0 1-2 2h-6M16 36h-6a2 2 0 0 1-2-2v-6"/><path d="M15 15v14M19 15v14M23 15v14M27 15v14M31 15v14" stroke-width="2"/></svg>';
@@ -317,30 +318,65 @@ $('staffredeem').onclick=function(){
   }).catch(function(e){ toast(e.status===409?'Already redeemed':(e.status===400?'Not ready':((e.data&&e.data.error)||'Error'))); });
 };
 
-/* ----- Camera scan (native BarcodeDetector; manual entry is the fallback) ----- */
-var camStream=null, camRunning=false, rafId=null;
+/* ----- Camera scan: software QR decoder, including browsers without BarcodeDetector ----- */
+var camStream=null, camRunning=false, camStarting=false, scanTimer=null, camSession=0;
 function stopCam(){
-  camRunning=false;
-  if(rafId)cancelAnimationFrame(rafId);
+  camSession++;
+  camRunning=false; camStarting=false;
+  if(scanTimer!==null){ clearTimeout(scanTimer); scanTimer=null; }
   if(camStream){camStream.getTracks().forEach(function(t){t.stop();});camStream=null;}
-  var box=$('scanbox'); if(box)box.textContent='Camera off';
+  $('staffcam').textContent='Start camera scan';
+  $('scanbox').textContent='Camera off';
+}
+function cameraError(err){
+  if(err && (err.name==='NotAllowedError' || err.name==='SecurityError')) return 'Camera access blocked. Check your phone and browser camera permissions, then try again.';
+  if(err && (err.name==='NotFoundError' || err.name==='OverconstrainedError')) return 'No suitable camera found. You can type the customer code instead.';
+  if(err && err.name==='NotReadableError') return 'Camera is unavailable or in use by another app. Close it and try again.';
+  return 'Could not start the camera. Check your connection and permissions, or type the customer code instead.';
 }
 $('staffcam').onclick=function(){
-  if(camRunning){ stopCam(); return; }
-  if(!('BarcodeDetector' in window)){ $('scanbox').textContent='Camera scanning not supported here — type the code instead.'; return; }
-  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(stream){
-    camStream=stream; camRunning=true;
-    var v=document.createElement('video'); v.setAttribute('playsinline',''); v.style.width='100%'; v.style.borderRadius='16px'; v.style.marginTop='8px';
-    var box=$('scanbox'); box.textContent=''; box.appendChild(v); v.srcObject=stream; v.play();
-    var detector=new BarcodeDetector({formats:['qr_code']});
-    function tick(){
-      if(!camRunning)return;
-      detector.detect(v).then(function(codes){
-        if(codes&&codes.length){ var val=codes[0].rawValue; $('staffcode').value=val; loadCustomer(val); stopCam(); }
-      }).catch(function(){}).finally(function(){ if(camRunning)rafId=requestAnimationFrame(tick); });
+  if(camRunning || camStarting){ stopCam(); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    $('scanbox').textContent='Camera unavailable. Open the app using HTTPS and check browser permissions, or type the code instead.'; return;
+  }
+  if(typeof window.jsQR!=='function'){
+    $('scanbox').textContent='Scanner could not load. Check your connection and reopen the app, or type the code instead.'; return;
+  }
+  var session=++camSession;
+  camStarting=true; $('staffcam').textContent='Stop camera scan'; $('scanbox').textContent='Opening camera…';
+  navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}}).then(function(stream){
+    // A pending permission prompt may resolve after the dialog is closed.
+    if(session!==camSession){ stream.getTracks().forEach(function(t){t.stop();}); return; }
+    camStream=stream; camStarting=false; camRunning=true;
+    var video=document.createElement('video');
+    video.setAttribute('playsinline',''); video.muted=true; video.autoplay=true;
+    video.style.width='100%'; video.style.borderRadius='16px'; video.style.marginTop='8px';
+    var box=$('scanbox'); box.textContent=''; box.appendChild(video); video.srcObject=stream;
+    var canvas=document.createElement('canvas'); var ctx=canvas.getContext('2d', {willReadFrequently:true});
+    if(!ctx)throw new Error('Camera canvas unavailable');
+    function scanFrame(){
+      if(session!==camSession || !camRunning)return;
+      try{
+        if(video.readyState>=2 && video.videoWidth && video.videoHeight){
+          var scale=Math.min(1,640/video.videoWidth);
+          canvas.width=Math.round(video.videoWidth*scale); canvas.height=Math.round(video.videoHeight*scale);
+          ctx.drawImage(video,0,0,canvas.width,canvas.height);
+          var frame=ctx.getImageData(0,0,canvas.width,canvas.height);
+          var code=window.jsQR(frame.data,frame.width,frame.height);
+          if(code && code.data && /^[a-zA-Z0-9_-]{1,128}$/.test(code.data)){
+            $('staffcode').value=code.data; stopCam(); loadCustomer(code.data); return;
+          }
+        }
+        scanTimer=setTimeout(scanFrame,150);
+      }catch(err){
+        stopCam(); $('scanbox').textContent='Unable to scan the camera image. Try again or type the customer code instead.';
+      }
     }
-    tick();
-  }).catch(function(){ $('scanbox').textContent='Camera permission denied — type the code instead.'; });
+    return Promise.resolve(video.play()).then(function(){ if(session===camSession)scanFrame(); });
+  }).catch(function(err){
+    if(session!==camSession)return;
+    stopCam(); $('scanbox').textContent=cameraError(err);
+  });
 };
 
 /* ----- Wire up nav + close buttons ----- */
