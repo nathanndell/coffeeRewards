@@ -35,17 +35,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 h1,h2,h3{font-family:var(--serif);font-weight:400;margin:0;line-height:1.15;text-wrap:balance}
 p{margin:0;text-wrap:pretty}
 
-.tweaks{max-width:420px;margin:0 auto;padding:var(--s3) var(--s3) 0;display:grid;gap:var(--s2)}
-.tweaks summary{min-height:44px;display:flex;align-items:center;justify-content:flex-end;gap:var(--s2);color:var(--muted);cursor:pointer}
-.tweak-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
-.tweak-row>span{min-width:96px;color:var(--muted);font-size:14px}
-.seg{display:flex;gap:var(--s1);background:var(--surface);padding:var(--s1);border-radius:999px}
-.seg button{min-height:44px;min-width:44px;padding:0 var(--s3);border:0;border-radius:999px;background:transparent;transition:background .2s ease,color .2s ease}
-.seg button:hover{background:rgba(217,165,58,.25)}
-.seg button[aria-pressed="true"]{background:var(--green);color:#F3EBDB}
-.reset{min-height:44px;justify-self:start;padding:0 var(--s3);border:1px solid var(--muted);border-radius:999px;background:transparent}
-.reset:hover{background:var(--surface)}
-
 .app{max-width:420px;margin:var(--s3) auto 0;padding:0 var(--s3) calc(96px + env(safe-area-inset-bottom,0px));position:relative;min-height:70vh}
 .top{display:flex;justify-content:space-between;align-items:center;padding:var(--s3) 0}
 .brand{font-family:var(--serif);font-size:clamp(18px,5.5vw,24px);line-height:1.1;color:var(--green)}
@@ -55,7 +44,7 @@ p{margin:0;text-wrap:pretty}
 /* Stamps: every stamp is a flexible circle that fills its container and
    shrinks to fit, so it works for ANY number of stamps without editing JS.
    --stamp-gap controls spacing; --stamp-max caps how big a stamp gets.
-   To allow more/fewer stamps just change S.goal in the script. */
+   To allow more/fewer stamps just change STAMPS_PER_COFFEE in the script. */
 :root{--stamp-gap:var(--s2);--stamp-max:46px}
 .stamp{
   flex:1 1 0;min-width:0;max-width:var(--stamp-max);aspect-ratio:1/1;
@@ -126,15 +115,6 @@ dialog .cta{margin-top:var(--s2)}
 
 <body>
 
-<details class="tweaks" id="tweaks">
-  <summary aria-label="Design options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></summary>
-  <div class="tweak-row"><span>Stamp layout</span><div class="seg" data-key="layout"><button data-v="pill">Pill</button><button data-v="grid">Grid</button><button data-v="path">Path</button></div></div>
-  <div class="tweak-row"><span>Card colour</span><div class="seg" data-key="color"><button data-v="brown">Brown</button><button data-v="green">Green</button><button data-v="mustard">Mustard</button></div></div>
-  <div class="tweak-row"><span>Stamps per coffee</span><div class="seg" data-key="goal"><button data-v="6">6</button><button data-v="8">8</button><button data-v="10">10</button></div></div>
-  <button class="reset" id="reset">Reset progress</button>
-
-</details>
-
 <main class="app" id="app"></main>
 
 <nav aria-label="Main"><div class="in">
@@ -159,9 +139,28 @@ var CUP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width
 var SCAN='<svg class="scanicon" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M8 16V10a2 2 0 0 1 2-2h6M28 8h6a2 2 0 0 1 2 2v6M36 28v6a2 2 0 0 1-2 2h-6M16 36h-6a2 2 0 0 1-2-2v-6"/><path d="M15 15v14M19 15v14M23 15v14M27 15v14M31 15v14" stroke-width="2"/></svg>';
 var COLORS={brown:['#4A2A1A','#F3EBDB','#E9DDB8','#4A2A1A'],green:['#1F5A34','#F3EBDB','#CFE0C8','#1F3A2B'],mustard:['#D9A53A','#2B1A0E','#6E2A2E','#F3EBDB']};
 var KEY='fima-v1';
-var S={layout:'pill',color:'brown',goal:8,tab:'card',n:3,history:[]};
-try{var saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved)S=Object.assign(S,saved);}catch(e){}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+
+/* ============================================================
+   App settings — change these to reconfigure the card.
+   ============================================================ */
+var STAMP_LAYOUT      = 'pill';   // 'pill' | 'grid' | 'path'
+var CARD_COLOR        = 'brown';  // 'brown' | 'green' | 'mustard'
+var STAMPS_PER_COFFEE = 8;        // <-- number of stamps needed for a free coffee
+
+/* Progress (stamps collected, redeemed history, active tab) is remembered
+   between visits. The three settings above are fixed app defaults. */
+var S={tab:'card',n:3,history:[]};
+try{
+  var saved=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(saved){
+    if(typeof saved.n==='number')S.n=saved.n;
+    if(Array.isArray(saved.history))S.history=saved.history;
+    if(saved.tab)S.tab=saved.tab;
+  }
+}catch(e){}
+S.layout=STAMP_LAYOUT;S.color=CARD_COLOR;S.goal=STAMPS_PER_COFFEE;
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify({n:S.n,history:S.history,tab:S.tab}));}catch(e){}}
 var $=function(id){return document.getElementById(id)};
 var lastNew=-1;
 
@@ -194,7 +193,6 @@ function render(){
   r.setProperty('--card',c[0]);r.setProperty('--card-ink',c[1]);r.setProperty('--card-soft',c[2]);r.setProperty('--card-on-soft',c[3]);
   $('app').innerHTML=S.tab==='card'?home():rewards();
   document.querySelectorAll('nav button').forEach(function(b){if(b.dataset.tab===S.tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-  document.querySelectorAll('.seg').forEach(function(sg){sg.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(S[sg.dataset.key])===b.dataset.v);});});
   var col=$('app').querySelector('#collect'),rd=$('app').querySelector('#redeem'),rd2=$('redeem2');
   if(col)col.onclick=function(){$('qr').showModal();};
   if(rd)rd.onclick=redeem;if(rd2)rd2.onclick=redeem;
@@ -215,10 +213,6 @@ $('scan').onclick=function(){
 };
 $('qrclose').onclick=function(){$('qr').close();};
 document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){S.tab=b.dataset.tab;render();};});
-document.querySelectorAll('.seg button').forEach(function(b){b.onclick=function(){
-  var k=b.parentNode.dataset.key,v=b.dataset.v;S[k]=k==='goal'?+v:v;
-  if(k==='goal'&&S.n>S.goal)S.n=S.goal;render();};});
-$('reset').onclick=function(){S.n=0;S.history=[];render();};
 // placeholder QR pattern (not a scannable code)
 (function(){var s='',x=7;function f(){x=(x*1103515245+12345)&0x7fffffff;return x%100<48;}
  function fi(a,b){return (a<7&&b<7)||(a>13&&b<7)||(a<7&&b>13);}
