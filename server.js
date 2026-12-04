@@ -61,6 +61,15 @@ app.get('/api/health', (req, res) => res.json({ ok: true, goal: store.goal }));
 // Public config (no secrets).
 app.get('/api/config', (req, res) => res.json({ goal: store.goal }));
 
+// Verify a staff passcode (used by the staff sign-in screen).
+app.post('/api/staff/verify', (req, res) => {
+  const passcode = req.body && req.body.passcode;
+  if (passcode !== store.staffPasscode) {
+    return res.status(401).json({ error: 'Invalid staff passcode' });
+  }
+  res.json({ ok: true });
+});
+
 // Fetch a customer (auto-created on first scan).
 app.get('/api/customer/:id', (req, res) => {
   const c = getCustomer(String(req.params.id));

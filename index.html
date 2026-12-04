@@ -36,9 +36,11 @@ h1,h2,h3{font-family:var(--serif);font-weight:400;margin:0;line-height:1.15;text
 p{margin:0;text-wrap:pretty}
 
 .app{max-width:420px;margin:var(--s3) auto 0;padding:0 var(--s3) calc(96px + env(safe-area-inset-bottom,0px));position:relative;min-height:70vh}
-.top{display:flex;justify-content:space-between;align-items:center;padding:var(--s3) 0 var(--s5) 0}
+.top{display:flex;justify-content:space-between;align-items:center;padding:var(--s3) 0}
 .brand{font-family:var(--serif);font-size:clamp(18px,5.5vw,24px);line-height:1.1;color:var(--green)}
 :root[data-theme="dark"] .brand{color:var(--mustard)}
+.staffbtn{font-weight:500;color:var(--muted);background:transparent;border:1px solid var(--muted);border-radius:999px;min-height:36px;padding:0 var(--s3);font-size:14px;margin-left:auto}
+.staffbtn:hover{background:var(--surface)}
 .greet{font-size:30px;margin-bottom:var(--s5)}
 
 /* Stamps: every stamp is a flexible circle that fills its container and
@@ -82,6 +84,7 @@ p{margin:0;text-wrap:pretty}
 .cta:disabled{opacity:.5;cursor:not-allowed;transform:none}
 .cta.ready{background:var(--green);color:#F3EBDB}
 .note{margin-top:var(--s3);color:var(--muted);text-align:center}
+.note.burgundy{color:var(--burgundy)}
 
 .reward{background:var(--surface);border-radius:var(--r-md);padding:var(--s3);box-shadow:var(--shadow);display:flex;gap:var(--s3);align-items:center;margin-bottom:var(--s3)}
 .reward .badge{width:48px;height:48px;border-radius:50%;background:var(--green);color:#F3EBDB;display:grid;place-items:center;flex:none}
@@ -89,9 +92,13 @@ p{margin:0;text-wrap:pretty}
 .reward h3{font-size:20px}
 .reward p{color:var(--muted);font-size:16px}
 .reward .grow{flex:1}
-.reward button{min-height:44px;padding:0 var(--s3);border-radius:999px;border:0;background:var(--green);color:#F3EBDB;font-weight:700}
-.reward button:hover{filter:brightness(1.15)}
 .sub{font-size:20px;margin:var(--s4) 0 var(--s3)}
+
+.code-input{width:100%;min-height:44px;border:1px solid var(--muted);border-radius:999px;padding:0 var(--s3);font:inherit;background:var(--surface);color:var(--ink);box-sizing:border-box}
+.code-input:focus-visible{outline:3px solid var(--mustard);outline-offset:2px}
+.staffrow{display:flex;gap:var(--s2);margin-top:var(--s3);align-items:center}
+.staffinfo{margin-top:var(--s3);font-size:18px;line-height:1.4}
+.scanbox{margin-top:var(--s2);min-height:48px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px;text-align:center}
 
 nav{position:fixed;left:0;right:0;bottom:0;padding:var(--s2) var(--s3) calc(var(--s2) + env(safe-area-inset-bottom,0px));background:var(--surface);box-shadow:0 -1px 0 rgba(31,58,43,.12)}
 nav .in{max-width:420px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
@@ -123,22 +130,49 @@ dialog .cta{margin-top:var(--s2)}
 
 </div></nav>
 
+<!-- Customer: shows their own scannable code to the barista -->
 <dialog id="qr" aria-labelledby="qrt">
-  <h2 id="qrt">Show this at the counter</h2>
-  <p>Your barista scans it to add a stamp.</p>
-  <svg class="qr" id="qrsvg" viewBox="0 0 21 21" role="img" aria-label="Placeholder QR code"></svg>
-  <button class="cta" id="scan" style="margin-top:0">Barista scanned it</button>
+  <h2 id="qrt">Your code</h2>
+  <p>Show this to your barista to collect a stamp or redeem a free coffee.</p>
+  <canvas class="qr" id="qrcanvas" width="220" height="220"></canvas>
+  <p class="note" id="qrtag" style="margin-top:0"></p>
   <button class="link" id="qrclose">Close</button>
+</dialog>
 
+<!-- Staff: passcode sign-in -->
+<dialog id="stafflogin" aria-labelledby="slt">
+  <h2 id="slt">Staff sign-in</h2>
+  <p>Enter the shop passcode to scan customer codes.</p>
+  <input class="code-input" id="staffpass" type="password" inputmode="numeric" placeholder="Passcode" autocomplete="off">
+  <p class="note burgundy" id="staffloginerr" style="margin-top:var(--s2);min-height:1em"></p>
+  <button class="cta" id="staffsignin" style="margin-top:var(--s2)">Sign in</button>
+  <button class="link" id="stafflogincancel">Cancel</button>
+</dialog>
+
+<!-- Staff: scan / look up a customer, then add a stamp or redeem -->
+<dialog id="staff" aria-labelledby="stt">
+  <h2 id="stt">Scan customer</h2>
+  <div class="staffrow">
+    <input class="code-input" id="staffcode" placeholder="Customer code" autocomplete="off">
+    <button class="cta" id="stafflookup" style="margin-top:0;width:auto;padding:0 var(--s3)">Lookup</button>
+  </div>
+  <button class="link" id="staffcam" style="margin-top:var(--s2)">Start camera scan</button>
+  <div class="scanbox" id="scanbox">Camera off</div>
+  <div class="staffinfo" id="staffinfo"></div>
+  <div class="staffrow" id="staffactions" style="display:none;gap:var(--s2)">
+    <button class="cta" id="staffadd" style="margin-top:0;flex:1">Add stamp</button>
+    <button class="cta" id="staffredeem" style="margin-top:0;flex:1;background:var(--green);color:#F3EBDB">Redeem</button>
+  </div>
+  <button class="link" id="staffclose">Close</button>
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
 <script>
 var CUP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M9 3v2M12 3v2"/></svg>';
 var SCAN='<svg class="scanicon" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M8 16V10a2 2 0 0 1 2-2h6M28 8h6a2 2 0 0 1 2 2v6M36 28v6a2 2 0 0 1-2 2h-6M16 36h-6a2 2 0 0 1-2-2v-6"/><path d="M15 15v14M19 15v14M23 15v14M27 15v14M31 15v14" stroke-width="2"/></svg>';
 var COLORS={brown:['#4A2A1A','#F3EBDB','#E9DDB8','#4A2A1A'],green:['#1F5A34','#F3EBDB','#CFE0C8','#1F3A2B'],mustard:['#D9A53A','#2B1A0E','#6E2A2E','#F3EBDB']};
-var KEY='fima-v1';
 
 /* ============================================================
    App settings — change these to reconfigure the card.
@@ -147,20 +181,39 @@ var STAMP_LAYOUT      = 'pill';   // 'pill' | 'grid' | 'path'
 var CARD_COLOR        = 'brown';  // 'brown' | 'green' | 'mustard'
 var STAMPS_PER_COFFEE = 8;        // <-- number of stamps needed for a free coffee
 
-/* Progress (stamps collected, redeemed history, active tab) is remembered
-   between visits. The three settings above are fixed app defaults. */
-var S={tab:'card',n:3,history:[]};
-try{
-  var saved=JSON.parse(localStorage.getItem(KEY)||'null');
-  if(saved){
-    if(typeof saved.n==='number')S.n=saved.n;
-    if(Array.isArray(saved.history))S.history=saved.history;
-    if(saved.tab)S.tab=saved.tab;
-  }
-}catch(e){}
-S.layout=STAMP_LAYOUT;S.color=CARD_COLOR;S.goal=STAMPS_PER_COFFEE;
+/* ----- Customer identity: a stable ID stored on this device -----
+   The customer's QR encodes this ID; staff scan it to credit their account. */
+function getCid(){
+  var k='fima-cid', id=localStorage.getItem(k);
+  if(!id){ try{ id=crypto.randomUUID(); }catch(e){ id='c-'+Math.random().toString(36).slice(2)+Date.now().toString(36); } localStorage.setItem(k,id); }
+  return id;
+}
+var CID=getCid();
 
-function save(){try{localStorage.setItem(KEY,JSON.stringify({n:S.n,history:S.history,tab:S.tab}));}catch(e){}}
+/* ----- State (server is the source of truth; this mirrors it) ----- */
+var S={tab:'card',layout:STAMP_LAYOUT,color:CARD_COLOR,goal:STAMPS_PER_COFFEE,n:0,history:[]};
+var PASSCODE=null;      // set after staff sign-in
+var currentCust=null;   // customer currently loaded in the staff view
+
+/* ----- Tiny API client (relative URLs -> same backend) ----- */
+function api(path,opts){
+  return fetch(path,opts).then(function(r){
+    return r.json().catch(function(){return{};}).then(function(d){
+      if(!r.ok){ var e=new Error((d&&d.error)||'Request failed'); e.status=r.status; throw e; }
+      return d;
+    });
+  });
+}
+function apiGet(p){ return api(p,{headers:{'Accept':'application/json'}}); }
+function apiPost(p,body){ return api(p,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(body)}); }
+
+/* Pull the latest customer state from the server and re-render. */
+function refresh(){
+  return apiGet('/api/customer/'+encodeURIComponent(CID)).then(function(c){
+    S.n=c.stamps; S.history=c.history; S.goal=c.goal; render();
+  }).catch(function(){});
+}
+
 var $=function(id){return document.getElementById(id)};
 var lastNew=-1;
 
@@ -174,14 +227,14 @@ function card(){
   return '<section class="stampcard" aria-label="Stamp card">'+vis+'<div class="foot"><p class="msg">'+msg+'</p>'+SCAN+'</div></section>';
 }
 function home(){
-  var ready=S.n>=S.goal;
-  return '<header class="top"><span class="brand">Fima Coffee House Rewards</span></header><h1 class="greet">Good to see you</h1>'+card()+
-   (ready?'<button class="cta ready" id="redeem">Redeem free coffee</button><p class="note">Show your barista this screen.</p>'
-         :'<button class="cta" id="collect">Collect a stamp</button>');
+  return '<header class="top"><span class="brand">Fima Coffee House Rewards</span><button class="staffbtn" id="staffbtn">Staff</button></header>'
+    +'<h1 class="greet">Good to see you</h1>'+card()
+    +'<button class="cta" id="showcode">Show my code</button>'
+    +'<p class="note">Show your code to the barista to collect a stamp or redeem.</p>';
 }
 function rewards(){
-  var ready=S.n>=S.goal,left=S.goal-S.n,h='<header class="top"><span class="brand">Fima Coffee House Rewards</span></header><h1 class="greet">Rewards</h1>';
-  h+=ready?'<div class="reward"><span class="badge">'+CUP+'</span><div class="grow"><h3>Free coffee</h3><p>Ready to use</p></div><button id="redeem2">Redeem</button></div>'
+  var ready=S.n>=S.goal,left=S.goal-S.n,h='<header class="top"><span class="brand">Fima Coffee House Rewards</span><button class="staffbtn" id="staffbtn">Staff</button></header><h1 class="greet">Rewards</h1>';
+  h+=ready?'<div class="reward"><span class="badge">'+CUP+'</span><div class="grow"><h3>Free coffee</h3><p>Ready to use — ask your barista to redeem.</p></div></div>'
           :'<div class="reward done"><span class="badge">'+CUP+'</span><div class="grow"><h3>Free coffee</h3><p>'+left+' more stamp'+(left>1?'s':'')+' to unlock</p></div></div>';
   h+='<h2 class="sub">Redeemed</h2>';
   if(!S.history.length)h+='<p class="note" style="text-align:left;margin:0">Nothing redeemed yet. Your first free coffee will show up here.</p>';
@@ -193,35 +246,102 @@ function render(){
   r.setProperty('--card',c[0]);r.setProperty('--card-ink',c[1]);r.setProperty('--card-soft',c[2]);r.setProperty('--card-on-soft',c[3]);
   $('app').innerHTML=S.tab==='card'?home():rewards();
   document.querySelectorAll('nav button').forEach(function(b){if(b.dataset.tab===S.tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-  var col=$('app').querySelector('#collect'),rd=$('app').querySelector('#redeem'),rd2=$('redeem2');
-  if(col)col.onclick=function(){$('qr').showModal();};
-  if(rd)rd.onclick=redeem;if(rd2)rd2.onclick=redeem;
-  lastNew=-1;save();
+  var sc=$('app').querySelector('#showcode'); if(sc)sc.onclick=showMyCode;
+  var sb=$('app').querySelector('#staffbtn'); if(sb)sb.onclick=openStaffLogin;
+  lastNew=-1;
 }
 function toast(t){var el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(function(){el.classList.remove('show');},2800);}
-function redeem(){
-  S.n=Math.max(0,S.n-S.goal);
-  S.history.push(new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}));
-  render();toast('Free coffee redeemed');
+
+/* ----- Customer: show my code ----- */
+function showMyCode(){
+  $('qr').showModal();
+  var tag=$('qrtag'); if(tag)tag.textContent='Code: '+CID;
+  var cv=$('qrcanvas');
+  if(window.QRCode && cv){
+    try{ window.QRCode.toCanvas(cv,CID,function(){}); return; }catch(e){}
+  }
+  if(tag)tag.textContent='Code: '+CID; // fallback if QR lib unavailable
 }
-$('scan').onclick=function(){
-  $('qr').close();
-  if(S.n>=S.goal){toast('Redeem your free coffee first');return;}
-  S.n+=1;S.tab='card';render();
-  var i=S.n-1;var el=$('app').querySelectorAll('.stamp')[i];if(el)el.classList.add('new');
-  toast(S.n>=S.goal?'Free coffee unlocked':'Stamp added');
+
+/* ----- Staff: sign-in ----- */
+function openStaffLogin(){
+  $('stafflogin').showModal();
+  $('staffpass').value=''; $('staffloginerr').textContent='';
+}
+$('stafflogincancel').onclick=function(){$('stafflogin').close();};
+$('staffsignin').onclick=function(){
+  var pc=$('staffpass').value;
+  apiPost('/api/staff/verify',{passcode:pc}).then(function(){
+    PASSCODE=pc; $('stafflogin').close(); openStaff();
+  }).catch(function(e){
+    $('staffloginerr').textContent=(e.status===401)?'Incorrect passcode':'Could not sign in';
+  });
 };
+
+/* ----- Staff: scanner ----- */
+function openStaff(){ $('staff').showModal(); resetStaffView(); }
+function resetStaffView(){ $('staffinfo').textContent=''; $('staffactions').style.display='none'; $('staffcode').value=''; stopCam(); $('scanbox').textContent='Camera off'; }
+$('staffclose').onclick=function(){ stopCam(); $('staff').close(); };
+$('stafflookup').onclick=function(){ var id=$('staffcode').value.trim(); if(id)loadCustomer(id); };
+
+function loadCustomer(id){
+  apiGet('/api/customer/'+encodeURIComponent(id)).then(function(c){
+    currentCust=id;
+    var full=c.stamps>=c.goal;
+    $('staffinfo').innerHTML='<strong>'+id+'</strong><br>'+c.stamps+' / '+c.goal+' stamps'+(c.history.length?(' &middot; '+c.history.length+' redeemed'):'');
+    $('staffactions').style.display='flex';
+    $('staffadd').disabled=full;
+    $('staffredeem').disabled=!full;
+  }).catch(function(){ $('staffinfo').textContent='Customer not found'; $('staffactions').style.display='none'; });
+}
+$('staffadd').onclick=function(){
+  if(!currentCust)return;
+  apiPost('/api/stamp',{customerId:currentCust,passcode:PASSCODE}).then(function(){
+    toast('Stamp added'); loadCustomer(currentCust); refresh();
+  }).catch(function(e){ toast(e.status===401?'Sign in again':((e.data&&e.data.error)||'Error')); });
+};
+$('staffredeem').onclick=function(){
+  if(!currentCust)return;
+  apiPost('/api/redeem',{customerId:currentCust,passcode:PASSCODE}).then(function(){
+    toast('Free coffee redeemed'); loadCustomer(currentCust); refresh();
+  }).catch(function(e){ toast(e.status===409?'Already redeemed':(e.status===400?'Not ready':((e.data&&e.data.error)||'Error'))); });
+};
+
+/* ----- Camera scan (native BarcodeDetector; manual entry is the fallback) ----- */
+var camStream=null, camRunning=false, rafId=null;
+function stopCam(){
+  camRunning=false;
+  if(rafId)cancelAnimationFrame(rafId);
+  if(camStream){camStream.getTracks().forEach(function(t){t.stop();});camStream=null;}
+  var box=$('scanbox'); if(box)box.textContent='Camera off';
+}
+$('staffcam').onclick=function(){
+  if(camRunning){ stopCam(); return; }
+  if(!('BarcodeDetector' in window)){ $('scanbox').textContent='Camera scanning not supported here — type the code instead.'; return; }
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(stream){
+    camStream=stream; camRunning=true;
+    var v=document.createElement('video'); v.setAttribute('playsinline',''); v.style.width='100%'; v.style.borderRadius='16px'; v.style.marginTop='8px';
+    var box=$('scanbox'); box.textContent=''; box.appendChild(v); v.srcObject=stream; v.play();
+    var detector=new BarcodeDetector({formats:['qr_code']});
+    function tick(){
+      if(!camRunning)return;
+      detector.detect(v).then(function(codes){
+        if(codes&&codes.length){ var val=codes[0].rawValue; $('staffcode').value=val; loadCustomer(val); stopCam(); }
+      }).catch(function(){}).finally(function(){ if(camRunning)rafId=requestAnimationFrame(tick); });
+    }
+    tick();
+  }).catch(function(){ $('scanbox').textContent='Camera permission denied — type the code instead.'; });
+};
+
+/* ----- Wire up nav + close buttons ----- */
 $('qrclose').onclick=function(){$('qr').close();};
 document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){S.tab=b.dataset.tab;render();};});
-// placeholder QR pattern (not a scannable code)
-(function(){var s='',x=7;function f(){x=(x*1103515245+12345)&0x7fffffff;return x%100<48;}
- function fi(a,b){return (a<7&&b<7)||(a>13&&b<7)||(a<7&&b>13);}
- for(var a=0;a<21;a++)for(var b=0;b<21;b++){var on;
-  if(fi(a,b)){var ra=a%14,rb=b%14;on=(ra===0||ra===6||rb===0||rb===6)||(ra>=2&&ra<=4&&rb>=2&&rb<=4);if(a>13)on=(a-14===0||a-14===6||b===0||b===6)||((a-14)>=2&&(a-14)<=4&&b>=2&&b<=4);if(b>13)on=(a===0||a===6||b-14===0||b-14===6)||(a>=2&&a<=4&&(b-14)>=2&&(b-14)<=4);}
-  else on=f();
-  if(on)s+='<rect x="'+b+'" y="'+a+'" width="1" height="1" fill="#1F1A14"/>';}
- $('qrsvg').innerHTML=s;})();
+
+/* ----- Boot ----- */
 render();
+refresh();
+// Light poll so the customer's card updates shortly after a staff scan.
+setInterval(function(){ var d=$('qr'); if(!d||!d.open) refresh(); }, 4000);
 </script>
 
 </body>
