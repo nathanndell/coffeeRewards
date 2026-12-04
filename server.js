@@ -72,8 +72,13 @@ function publicView(c) {
 // Serve the installed browser decoder locally; no external CDN is needed.
 app.get('/assets/jsqr.js', (req, res) => res.sendFile(require.resolve('jsqr')));
 
-// Serve the single-page frontend.
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+// Embed the iOS icon in the page so the Add to Home Screen icon loader does
+// not need a separate request (which may lack a private preview's cookies).
+// public/icons/apple-touch-icon.png remains the single source of truth.
+const appleIcon = fs.readFileSync(path.join(__dirname, 'public/icons/apple-touch-icon.png')).toString('base64');
+const indexTemplate = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const indexPage = indexTemplate.replace('href="/icons/apple-touch-icon.png"', `href="data:image/png;base64,${appleIcon}"`);
+app.get('/', (req, res) => res.type('html').set('Cache-Control', 'no-cache').send(indexPage));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, goal: store.goal }));
 
