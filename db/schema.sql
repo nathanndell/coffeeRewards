@@ -8,3 +8,9 @@ create table if not exists public.reward_customers (
 
 -- Access is through the trusted backend's database connection, not the public API.
 alter table public.reward_customers enable row level security;
+
+-- Account preferences: a checked box is optional and can be withdrawn.
+-- Run this whole file again on an existing test database; these changes are additive.
+alter table public.reward_customers add column if not exists marketing_opt_in boolean not null default false;
+alter table public.reward_customers add column if not exists marketing_updated_at timestamptz;
+alter table public.reward_customers add column if not exists marketing_consent_version text;

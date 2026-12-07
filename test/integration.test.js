@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
+const http = require('node:http');
 const { spawn } = require('node:child_process');
 const { PNG } = require('pngjs');
 const jsQR = require('jsqr');
@@ -20,8 +21,18 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
     s.on('error', reject);
     s.listen(0, '127.0.0.1', () => { const port = s.address().port; s.close(() => resolve(port)); });
   });
+  // Local fake Supabase Auth validates the server's token handling without external credentials.
+  const authServer = http.createServer((req, res) => {
+    const users = { 'Bearer user-one': '8d965ac1-133c-4381-a6bc-cb6ef37d5ec0', 'Bearer user-two': 'other-user' };
+    const user = users[req.headers.authorization];
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url !== '/auth/v1/user' || !user) { res.statusCode = 401; return res.end(JSON.stringify({ message: 'Invalid token' })); }
+    res.end(JSON.stringify({ id: user, email: 'customer@example.test', email_confirmed_at: '2025-01-01T00:00:00Z' }));
+  });
+  await new Promise(resolve => authServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => authServer.close(resolve)));
   const child = spawn(process.execPath, [path.join(tmp, 'server.js')], {
-    env: { ...process.env, DATABASE_URL: '', STAFF_PASSCODE: '', PORT: String(port), NODE_PATH: path.join(__dirname, '../node_modules') },
+    env: { ...process.env, DATABASE_URL: '', STAFF_PASSCODE: '', SUPABASE_URL: `http://127.0.0.1:${authServer.address().port}`, SUPABASE_ANON_KEY: 'public-test-key', PORT: String(port), NODE_PATH: path.join(__dirname, '../node_modules') },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   t.after(async () => {
@@ -56,6 +67,9 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
     const image = PNG.sync.read(Buffer.from(await response.arrayBuffer()));
     assert.equal(`${image.width}x${image.height}`, icon.sizes);
   }
+  const sdk = await fetch(base + '/assets/supabase.js');
+  assert.equal(sdk.status, 200);
+  assert.match(await sdk.text(), /supabase/);
   const decoder = await fetch(base + '/assets/jsqr.js');
   assert.equal(decoder.status, 200);
   assert.match(await decoder.text(), /jsQR/);
@@ -64,7 +78,27 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
   assert.match(worker.headers.get('cache-control'), /no-cache/);
   assert.equal((await fetch(base + '/offline.html')).status, 200);
   const id = '8d965ac1-133c-4381-a6bc-cb6ef37d5ec0';
-  assert.match((await fetch(`${base}/api/customer/${id}`)).headers.get('cache-control'), /no-store/);
+  assert.match((await fetch(`${base}/api/me`)).headers.get('cache-control'), /no-store/);
+  const authPost = (endpoint, token, body) => fetch(base + endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body)
+  });
+  const authGet = (endpoint, token) => fetch(base + endpoint, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal((await fetch(base + '/api/me')).status, 401);
+  assert.equal((await authGet('/api/me', 'invalid')).status, 401);
+  assert.equal((await fetch(`${base}/api/customer/${id}`)).status, 404);
+  assert.equal((await authGet('/api/me', 'user-one')).status, 404);
+  let registration = await authPost('/api/me/register', 'user-one', { marketingConsent: true });
+  assert.equal((await registration.json()).marketingConsent, true);
+  registration = await authPost('/api/me/register', 'user-one', { marketingConsent: false });
+  assert.equal((await registration.json()).marketingConsent, true, 'returning sign-in must not change consent');
+  assert.equal((await authPost('/api/me/marketing', 'user-one', { marketingConsent: false })).status, 200);
+  assert.equal((await authGet('/api/me', 'user-one')).status, 200);
+  assert.equal((await (await authGet('/api/me', 'user-one')).json()).marketingConsent, false);
+  assert.equal((await authGet('/api/me', 'user-two')).status, 404);
+  assert.equal((await authPost('/api/me/register', 'user-two', { marketingConsent: false })).status, 200);
+  assert.equal((await (await authGet('/api/me', 'user-two')).json()).id, 'other-user');
+  assert.equal((await (await authGet('/api/me', 'user-two')).json()).stamps, 0);
+  assert.equal((await authPost('/api/me/marketing', 'user-two', { marketingConsent: 'true' })).status, 400);
   const qr = await fetch(`${base}/api/qr/${id}`);
   assert.equal(qr.status, 200);
   assert.match(qr.headers.get('content-type'), /^image\/png/);
@@ -73,6 +107,8 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
   const post = (endpoint, body) => fetch(base + endpoint, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   });
+  assert.equal((await post('/api/staff/customer', { customerId: id, passcode: 'wrong' })).status, 401);
+  assert.equal((await post('/api/staff/customer', { customerId: id, passcode: '1234' })).status, 200);
   assert.equal((await post('/api/staff/verify', { passcode: 'wrong' })).status, 401);
   assert.equal((await post('/api/staff/verify', { passcode: '1234' })).status, 200);
   assert.equal((await post('/api/stamp', { customerId: id, passcode: 'wrong' })).status, 401);
