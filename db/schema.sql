@@ -14,3 +14,14 @@ alter table public.reward_customers enable row level security;
 alter table public.reward_customers add column if not exists marketing_opt_in boolean not null default false;
 alter table public.reward_customers add column if not exists marketing_updated_at timestamptz;
 alter table public.reward_customers add column if not exists marketing_consent_version text;
+
+-- Failed staff attempts are shared by all Vercel function instances. No passcodes are stored.
+create table if not exists public.staff_passcode_attempts (
+  client_key text primary key,
+  failures integer not null default 0,
+  window_started timestamptz not null default now(),
+  locked_until timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table public.staff_passcode_attempts enable row level security;
+revoke all on public.staff_passcode_attempts from anon, authenticated;

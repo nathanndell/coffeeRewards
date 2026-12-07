@@ -23,7 +23,7 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
   });
   // Local fake Supabase Auth validates the server's token handling without external credentials.
   const authServer = http.createServer((req, res) => {
-    const users = { 'Bearer user-one': '8d965ac1-133c-4381-a6bc-cb6ef37d5ec0', 'Bearer user-two': 'other-user' };
+    const users = { 'Bearer user-one': '8d965ac1-133c-4381-a6bc-cb6ef37d5ec0', 'Bearer user-two': 'other-user', 'Bearer user-three': 'unknown-test-card' };
     const user = users[req.headers.authorization];
     res.setHeader('Content-Type', 'application/json');
     if (req.url !== '/auth/v1/user' || !user) { res.statusCode = 401; return res.end(JSON.stringify({ message: 'Invalid token' })); }
@@ -111,6 +111,15 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
   const post = (endpoint, body) => fetch(base + endpoint, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   });
+  const unknown = 'unknown-test-card';
+  for (const route of ['/api/staff/customer', '/api/stamp', '/api/redeem']) {
+    assert.equal((await post(route, { customerId: unknown, passcode: '1234' })).status, 404, route);
+  }
+  const disk = JSON.parse(fs.readFileSync(path.join(tmp, 'data/store.json'), 'utf8'));
+  assert.equal(Object.hasOwn(disk.customers, unknown), false, 'unknown staff codes must not create cards');
+  const firstRegistration = await (await authPost('/api/me/register', 'user-three', { marketingConsent: true })).json();
+  assert.equal(firstRegistration.created, true);
+  assert.equal(firstRegistration.marketingConsent, true, 'lookup must not interfere with future consent');
   assert.equal((await post('/api/staff/customer', { customerId: id, passcode: 'wrong' })).status, 401);
   assert.equal((await post('/api/staff/customer', { customerId: id, passcode: '1234' })).status, 200);
   assert.equal((await post('/api/staff/verify', { passcode: 'wrong' })).status, 401);
@@ -128,4 +137,15 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
   const customer = await redeemed.json();
   assert.equal(customer.stamps, 0);
   assert.equal(customer.history.length, 1);
+  // Wrong passcodes on any staff endpoint contribute to the same limit.
+  for (let i = 1; i <= 14; i++) {
+    const route = ['/api/staff/verify', '/api/staff/customer', '/api/stamp', '/api/redeem'][i % 4];
+    assert.equal((await post(route, { customerId: id, passcode: 'wrong' })).status, 401);
+  }
+  const limited = await post('/api/staff/verify', { passcode: 'wrong' });
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get('retry-after')) > 0);
+  for (const route of ['/api/staff/verify', '/api/staff/customer', '/api/stamp', '/api/redeem']) {
+    assert.equal((await post(route, { customerId: id, passcode: '1234' })).status, 429, route);
+  }
 });
