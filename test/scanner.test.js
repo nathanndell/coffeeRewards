@@ -45,7 +45,7 @@ test('scanner decodes a real QR frame without BarcodeDetector and stops the came
   app.get('staffcam').onclick();
   await flush();
   assert.equal(app.get('staffcode').value, id);
-  assert.ok(app.requested.includes('/api/customer/' + id));
+  assert.ok(app.requested.includes('/api/staff/customer'));
   assert.equal(stopped, 1);
   assert.equal(app.get('staffcam').textContent, 'Start camera scan');
 });

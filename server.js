@@ -8,6 +8,7 @@ const fs = require('fs');
 const QRCode = require('qrcode');
 const { Pool } = require('pg');
 const postgresStore = require('./db/postgres-store');
+const { createClient } = require('@supabase/supabase-js');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
@@ -32,6 +33,17 @@ const database = process.env.DATABASE_URL
   ? postgresStore(new Pool({ connectionString: process.env.DATABASE_URL, max: 5 }), store.goal)
   : null;
 const staffPasscode = process.env.STAFF_PASSCODE || store.staffPasscode;
+const supabaseUrl = process.env.SUPABASE_URL || '';
+const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || '';
+// Never accidentally expose an administrator/service-role key through public config.
+function isSecretSupabaseKey(key) {
+  if (key.startsWith('sb_secret_')) return true;
+  try { return JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString('utf8')).role === 'service_role'; }
+  catch { return false; }
+}
+if (isSecretSupabaseKey(supabaseAnonKey)) throw new Error('SUPABASE_ANON_KEY must be a public anon or publishable key, not a secret/service-role key');
+const authClient = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+const CONSENT_VERSION = 'fima-marketing-v1';
 
 
 function saveStore() {
@@ -71,6 +83,7 @@ function publicView(c) {
 
 // Serve the installed browser decoder locally; no external CDN is needed.
 app.get('/assets/jsqr.js', (req, res) => res.sendFile(require.resolve('jsqr')));
+app.get('/assets/supabase.js', (req, res) => res.sendFile(path.join(path.dirname(require.resolve('@supabase/supabase-js/package.json')), 'dist/umd/supabase.js')));
 
 // Embed the iOS icon in the page so the Add to Home Screen icon loader does
 // not need a separate request (which may lack a private preview's cookies).
@@ -83,7 +96,7 @@ app.get('/', (req, res) => res.type('html').set('Cache-Control', 'no-cache').sen
 app.get('/api/health', (req, res) => res.json({ ok: true, goal: store.goal }));
 
 // Public config (no secrets).
-app.get('/api/config', (req, res) => res.json({ goal: store.goal }));
+app.get('/api/config', (req, res) => res.json({ goal: store.goal, supabaseUrl, supabaseAnonKey }));
 
 // Verify a staff passcode (used by the staff sign-in screen).
 app.post('/api/staff/verify', (req, res) => {
@@ -111,13 +124,67 @@ function validCustomerId(id) {
   return typeof id === 'string' && id.length > 0 && id.length <= 128 && /^[a-zA-Z0-9_-]+$/.test(id);
 }
 
-// Fetch a customer (auto-created on first scan).
-app.get('/api/customer/:id', async (req, res, next) => {
-  const id = req.params.id;
-  if (!validCustomerId(id)) return res.status(400).json({ error: 'Invalid customerId' });
+// Only a verified Supabase session can identify the owner of a customer card.
+async function customerAuthorized(req, res, next) {
+  if (!authClient) return res.status(503).json({ error: 'Customer sign-in is not configured' });
+  const match = /^Bearer ([^\s]+)$/.exec(req.get('Authorization') || '');
+  if (!match) return res.status(401).json({ error: 'Sign in required' });
   try {
-    const c = database ? await database.getCustomer(id) : getCustomer(id);
-    res.json(publicView(c));
+    const { data, error } = await authClient.auth.getUser(match[1]);
+    if (error) {
+      if (error.status === 400 || error.status === 401 || error.status === 403) return res.status(401).json({ error: 'Invalid or expired session' });
+      return res.status(503).json({ error: 'Authentication service unavailable' });
+    }
+    if (!data.user || !validCustomerId(data.user.id) || !data.user.email_confirmed_at) {
+      return res.status(401).json({ error: 'Invalid or expired session' });
+    }
+    req.customerId = data.user.id;
+    next();
+  } catch (err) { next(err); }
+}
+
+function localRegister(id, optIn) {
+  if (!Object.prototype.hasOwnProperty.call(store.customers, id)) {
+    const c = getCustomer(id);
+    c.marketing_opt_in = optIn;
+    c.marketing_updated_at = new Date().toISOString();
+    c.marketing_consent_version = CONSENT_VERSION;
+    saveStore();
+  }
+  return { marketing_opt_in: !!store.customers[id].marketing_opt_in };
+}
+
+// First registration records the opt-in once. Signing in again never resets it.
+app.post('/api/me/register', customerAuthorized, async (req, res, next) => {
+  if (!req.body || typeof req.body.marketingConsent !== 'boolean') return res.status(400).json({ error: 'Invalid preference' });
+  try {
+    const preference = database ? await database.register(req.customerId, req.body.marketingConsent, CONSENT_VERSION) : localRegister(req.customerId, req.body.marketingConsent);
+    res.json({ marketingConsent: preference.marketing_opt_in });
+  } catch (err) { next(err); }
+});
+app.get('/api/me', customerAuthorized, async (req, res, next) => {
+  try {
+    const preference = database ? await database.getPreferences(req.customerId) : (Object.prototype.hasOwnProperty.call(store.customers, req.customerId) ? { marketing_opt_in: !!store.customers[req.customerId].marketing_opt_in } : null);
+    if (!preference) return res.status(404).json({ error: 'Account not registered' });
+    const c = database ? await database.getCustomer(req.customerId) : getCustomer(req.customerId);
+    res.json({ ...publicView(c), marketingConsent: preference.marketing_opt_in });
+  } catch (err) { next(err); }
+});
+app.post('/api/me/marketing', customerAuthorized, async (req, res, next) => {
+  if (!req.body || typeof req.body.marketingConsent !== 'boolean') return res.status(400).json({ error: 'Invalid preference' });
+  try {
+    let preference;
+    if (database) preference = await database.setMarketing(req.customerId, req.body.marketingConsent, CONSENT_VERSION);
+    else if (Object.prototype.hasOwnProperty.call(store.customers, req.customerId)) {
+      const c = store.customers[req.customerId];
+      c.marketing_opt_in = req.body.marketingConsent;
+      c.marketing_updated_at = new Date().toISOString();
+      c.marketing_consent_version = CONSENT_VERSION;
+      saveStore();
+      preference = { marketing_opt_in: c.marketing_opt_in };
+    }
+    if (!preference) return res.status(404).json({ error: 'Account not registered' });
+    res.json({ marketingConsent: preference.marketing_opt_in });
   } catch (err) { next(err); }
 });
 
@@ -130,6 +197,17 @@ function staffAuthorized(req, res) {
   }
   return true;
 }
+
+// Staff lookups require the staff passcode; customer details are not public.
+app.post('/api/staff/customer', async (req, res, next) => {
+  if (!staffAuthorized(req, res)) return;
+  const id = req.body && req.body.customerId;
+  if (!validCustomerId(id)) return res.status(400).json({ error: 'Invalid customerId' });
+  try {
+    const c = database ? await database.getCustomer(id) : getCustomer(id);
+    res.json(publicView(c));
+  } catch (err) { next(err); }
+});
 
 // Conditional database updates make competing stamps and redemptions atomic.
 app.post('/api/stamp', async (req, res, next) => {

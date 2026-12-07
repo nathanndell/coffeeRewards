@@ -1,52 +1,49 @@
 # Fima Coffee House Rewards
 
-A prototype loyalty card: customers show a QR code, and staff scan it to add stamps or redeem a coffee. The Node.js server generates the QR and stores rewards in a local JSON file by default or in PostgreSQL when configured.
+A prototype loyalty card: customers sign in using an emailed code and show a QR code; staff scan or enter it to add stamps and redeem rewards. The backend uses a local JSON store by default or PostgreSQL when configured. Customer accounts use Supabase Auth in either mode.
 
-## Run locally
+## Configure Supabase for test sign-in
 
-Requires Node.js 18 or newer.
+1. Use a separate Supabase project for testing. In its SQL Editor, run the entire `db/schema.sql` file. It is additive and can be rerun on the existing test database; it adds the marketing-preference columns without deleting existing cards. Back up your database first.
+2. Enable email sign-in and email confirmation in Supabase Auth. Under **Authentication → Email Templates**, edit **Magic Link** and **Confirm signup** to show a code using `{{ .Token }}` (rather than a link using `{{ .ConfirmationURL }}`). For example: `<p>Your Fima Rewards sign-in code is: {{ .Token }}</p>`. The app asks for the code, not a link.
+3. Find your project URL and **publishable or legacy anon key** in your project's Connect/API settings. These are public client configuration; never use a secret or service-role key as `SUPABASE_ANON_KEY`. Never expose the database connection string in browser code or commit it.
+4. Supabase's built-in email service is for testing: it sends only to organisation team members and has a low email rate limit. Set up custom SMTP or an Auth Send Email hook before testing with other addresses or launching. Check Supabase's current limits and sender requirements.
+
+Requires Node.js 18 or newer. In a terminal, install the dependencies and set the environment for the server. In a new shell, also supply the database connection string if you want the hosted database:
 
 ```sh
 npm install
+read -r -s -p "Database URL: " DATABASE_URL; echo
+export DATABASE_URL
+read -r -p "Supabase project URL: " SUPABASE_URL
+export SUPABASE_URL
+read -r -s -p "Supabase publishable or anon key: " SUPABASE_ANON_KEY; echo
+export SUPABASE_ANON_KEY
 npm start
 ```
 
-Open `http://localhost:3000`. Run the automated QR and API checks with `npm test`.
+Paste each value only at its prompt. Do not put a password, connection string or private key in chat or Git. In a deployment, set values through the host's environment/secret settings. `SUPABASE_URL` and `SUPABASE_ANON_KEY` are exposed to the browser by design; `DATABASE_URL` is not. Set `STAFF_PASSCODE` on the backend to change the prototype default (`1234`); changing it alone is not production-grade security.
 
-1. On the customer's device, choose **Show my code**.
-2. On the staff device, choose **Staff**, enter the passcode (the prototype default is `1234`), then choose **Start camera scan** and allow camera access. Alternatively, type the displayed customer code and select **Lookup**.
-3. Choose **Add stamp** or **Redeem**. The customer card updates after the QR dialog is closed.
+Open `http://localhost:3000`. Run `npm test` for automated tests. They simulate Supabase Auth and PostgreSQL; they do not send a real email or connect to a real Supabase project. Test sign-up, returning sign-in and recovery with real test email addresses and the configured project as a separate step.
 
-Both devices must reach the same running server. Camera access requires HTTPS (or localhost), camera permission, and a browser with camera support. The scanner uses a bundled QR decoder, including on browsers without `BarcodeDetector`; manual entry remains available. A plain static website host cannot run the API.
+## Customer and staff flow
+
+1. A customer enters their email, optionally selects the marketing checkbox, and enters the emailed verification code. Their Supabase account ID identifies their rewards card. The session is remembered on that device; after sign-out or session expiry they verify their email again. They can use the same email on another device to access the same card.
+2. The optional marketing preference is recorded once when the account's card is created. Signing in again does not overwrite it. The customer can change it under **Rewards → Email preferences**. The database records the choice, time and wording version. This app does not send marketing emails; a separate compliant sending and unsubscribe process would be needed before using that preference for campaigns.
+3. The customer chooses **Show my code**. Staff select **Staff**, enter the passcode, then choose **Start camera scan** and allow camera access. Alternatively, type the customer code and select **Lookup**. Choose **Add stamp** or **Redeem**; the customer card updates after the QR dialog is closed.
+
+The previous anonymous device-only test cards remain in the database but are **not automatically linked** to a new email account. New accounts begin with a new card. There is no automated migration or recovery for those old test cards; do not assume their stamps have transferred. Do not use real customer data while this is a prototype.
+
+Both devices must reach the same running backend. Camera access requires HTTPS (or localhost), camera permission, and a browser with camera support. Manual entry remains available.
 
 ## Install the PWA on a phone
 
 This is an installable web app, not an app-store build. The Node server must be running and reachable through HTTPS from the phone; Supabase stores the data but does not host this server. Use the same HTTPS address for both devices. On Android, open the address in Chrome and use its menu to choose **Install app** or **Add to Home screen**. On iPhone, open it in Safari, tap **Share**, then **Add to Home Screen**. Labels may vary with browser and OS versions.
 
-A Codespace forwarded HTTPS port can be used temporarily for testing; make sure the phone can access it, and remember the app stops working when the Codespace/server stops. A publicly accessible port exposes this prototype and its known default staff passcode, so use dummy data only and make the port private again afterwards. For continued testing, use a stable HTTPS address and a running backend.
+A Codespace forwarded HTTPS port can be used temporarily for testing; ensure the phone can access it. The app stops working when the Codespace/server stops. A public port exposes this prototype and its staff sign-in, so use dummy data only and make the port private afterwards. For continued testing, use a stable HTTPS address and a running backend.
 
-The installed app needs a network connection to fetch a card, display its QR, add stamps and redeem. The service worker caches only a generic offline message, not customer or API data. If a connection fails while the app is already open, it warns that the displayed card may be out of date. Camera scanning still depends on camera support and permission; if unavailable, use manual entry.
-
-Customer identity currently lives in browser storage, tied to the app's origin and storage context. Changing the URL, clearing storage, changing phones, or installing on iOS (where the home-screen app can have separate storage from Safari) may create a new test card. Customer recovery and account support are needed before using real rewards. Icons are derived from the supplied 225×225 logo; a larger source would look sharper.
-
-## Connect a Supabase PostgreSQL database for testing
-
-The Node backend must continue running: the app does not connect directly to Supabase. Use a separate Supabase project for test data.
-
-1. In the Supabase SQL editor, run `db/schema.sql`. It creates the reward table and enables row-level security; the frontend must not be given direct database privileges.
-2. In Supabase, find the **Postgres connection string** under Connect. For serverless/IPv4 environments, use the transaction pooler if appropriate, with SSL enabled. This is a **server-side secret**, not a browser setting or an API key. Never commit it or share it in chat.
-3. Set `DATABASE_URL` in the backend's environment, then start `npm start`. For a temporary local shell, you can enter it without echoing it or saving it in shell history:
-
-   ```sh
-   read -r -s -p "Database URL: " DATABASE_URL; echo
-   export DATABASE_URL
-   npm start
-   ```
-
-   Use your host's secret/environment-variable settings when deploying instead. The server logs whether it is using PostgreSQL or local JSON. If the connection fails, requests fail rather than silently using local data. The SQL adapter test uses an in-memory PostgreSQL emulator; it does not replace testing with an actual Supabase project.
-
-The Supabase database starts empty: existing `data/store.json` test rewards are not migrated automatically. Without `DATABASE_URL`, the local JSON prototype remains available for development. The prototype staff passcode can be overridden with `STAFF_PASSCODE` on the server, but this is not production-grade authentication.
+The app needs a network connection for sign-in, the card, QR, stamps and redemption. Its service worker caches only a generic offline message, not customer or API data. On iOS the home-screen app may have a separate session from Safari: sign in again with the same email to recover the same card. Icons are derived from the supplied 225×225 logo; a larger source would look sharper.
 
 ## Before using with real customers
 
-This is a prototype, not a production-ready system. The default passcode is publicly known; changing it alone does not make the app secure. Staff authentication, rate limiting, customer accounts and recovery, robust storage/backups, and deployment security are needed before real-world use. The customer ID currently lives only in that browser's local storage: clearing it or changing devices loses access to the card. When using local mode, the server stores data in `data/store.json`, which must be retained and backed up; ephemeral hosting can lose it on restart or redeployment. A hosted database also needs an appropriate backup and recovery plan. A public deployment also needs HTTPS and a persistent backend accessible to both devices.
+This is a prototype, not a production-ready system. Staff authentication and rate limiting, privacy information, marketing compliance and unsubscribe handling, email delivery, monitoring, secure hosting, and tested backups/recovery are needed before real-world use. Local `data/store.json` is development-only and can be lost on ephemeral hosting. Supabase and other hosting products also need appropriate backup, availability and recovery plans. Do not expose administrative database or Supabase keys to the browser. Review row-level security and access policies in Supabase before deploying.
