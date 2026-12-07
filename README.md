@@ -45,6 +45,23 @@ A Codespace forwarded HTTPS port can be used temporarily for testing; ensure the
 
 The app needs a network connection for sign-in, the card, QR, stamps and redemption. Its service worker caches only a generic offline message, not customer or API data. On iOS the home-screen app may have a separate session from Safari: sign in again with the same email to recover the same card. Icons are derived from the supplied 225×225 logo; a larger source would look sharper.
 
+## Vercel test deployment
+
+Vercel supports this Express app as a function and serves PWA files from `public/`. The `vercel.json` includes runtime files and revalidation headers for the service worker and manifest. You do not need to purchase a domain; a Vercel-provided HTTPS address is sufficient for testing.
+
+**Use only a separate Supabase test project and dummy data.** This prototype is not ready for real customers or unprotected public use. In particular, staff access is still a shared passcode without brute-force protection. Use Vercel Deployment Protection where available, limit who can access the demo, and check the terms of your chosen Vercel plan for the intended demo. Depending on protection settings, testers may need to authenticate with Vercel and iPhone PWA installation or sign-in can require additional testing.
+
+1. Create a separate Supabase test project, run `db/schema.sql`, enable email sign-in and confirmations, and note the project's public URL, publishable/anon key and transaction-pooler database connection string. The default email service sends only to organisation team members and has a low rate limit; a custom SMTP provider is needed to test with arbitrary addresses. Don't put credentials in Git or chat.
+2. In Vercel, import the GitHub repository and choose the Express framework if asked. Keep Vercel system environment variables enabled (the default), so the server recognises the hosted environment. Use the project root; do not set an output directory. Before deploying, set these environment variables in the Vercel project settings for the environments you intend to use (Preview and/or Production):
+   - `DATABASE_URL` — the Supabase **test** database's transaction-pooler URI. Treat as secret.
+   - `SUPABASE_URL` — the Supabase project URL.
+   - `SUPABASE_ANON_KEY` — the public publishable or legacy anon key, **never** the service-role or secret key.
+   - `STAFF_PASSCODE` — a new random staff passcode with at least 8 characters. Treat as secret. A strong passcode does not replace proper staff authentication or rate limiting.
+3. Deploy, then add the deployed HTTPS app address (including trailing `/`) under Supabase **Authentication → URL Configuration → Redirect URLs**. If using Vercel deployment URLs, each different preview address needs to be allowed; use a stable assigned production address for repeat testing. A change of origin requires a new sign-in and installation; the same verified email still identifies the same account in the same Supabase project.
+4. Open the HTTPS app, test email-link sign-in with an eligible test email, marketing preferences, the QR, scanning and redemption. Install on a phone as described above. Use only dummy data. Verify the database is updating and survives a redeployment; then check the offline message and sign-in recovery. Environment-variable changes require a redeployment.
+
+On Vercel the app intentionally refuses to start unless all four settings are present and the staff passcode is non-default and at least eight characters. It never falls back to local JSON if database settings are missing or the database is unavailable. Automated tests cover this fail-closed configuration and the application's API behaviour, but a real Vercel/Supabase deployment still needs an end-to-end test.
+
 ## Before using with real customers
 
 This is a prototype, not a production-ready system. Staff authentication and rate limiting, privacy information, marketing compliance and unsubscribe handling, email delivery, monitoring, secure hosting, and tested backups/recovery are needed before real-world use. Local `data/store.json` is development-only and can be lost on ephemeral hosting. Supabase and other hosting products also need appropriate backup, availability and recovery plans. Do not expose administrative database or Supabase keys to the browser. Review row-level security and access policies in Supabase before deploying.

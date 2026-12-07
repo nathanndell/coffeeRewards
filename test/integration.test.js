@@ -32,7 +32,7 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
   await new Promise(resolve => authServer.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => authServer.close(resolve)));
   const child = spawn(process.execPath, [path.join(tmp, 'server.js')], {
-    env: { ...process.env, DATABASE_URL: '', STAFF_PASSCODE: '', SUPABASE_URL: `http://127.0.0.1:${authServer.address().port}`, SUPABASE_ANON_KEY: 'public-test-key', PORT: String(port), NODE_PATH: path.join(__dirname, '../node_modules') },
+    env: { ...process.env, VERCEL: '', VERCEL_ENV: '', NODE_ENV: '', DATABASE_URL: '', STAFF_PASSCODE: '', SUPABASE_URL: `http://127.0.0.1:${authServer.address().port}`, SUPABASE_ANON_KEY: 'public-test-key', PORT: String(port), NODE_PATH: path.join(__dirname, '../node_modules') },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   t.after(async () => {
