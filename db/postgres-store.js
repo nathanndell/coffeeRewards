@@ -9,11 +9,11 @@ function postgresStore(pool, goal) {
     return result.rows[0];
   }
   async function register(id, optIn, version) {
-    await pool.query(
-      'INSERT INTO public.reward_customers (id, marketing_opt_in, marketing_updated_at, marketing_consent_version) VALUES ($1, $2, now(), $3) ON CONFLICT (id) DO NOTHING',
+    const inserted = await pool.query(
+      'INSERT INTO public.reward_customers (id, marketing_opt_in, marketing_updated_at, marketing_consent_version) VALUES ($1, $2, now(), $3) ON CONFLICT DO NOTHING RETURNING id',
       [id, optIn, version]
     );
-    return getPreferences(id);
+    return { ...await getPreferences(id), created: inserted.rows.length > 0 };
   }
   async function getPreferences(id) {
     const result = await pool.query('SELECT marketing_opt_in FROM public.reward_customers WHERE id = $1', [id]);

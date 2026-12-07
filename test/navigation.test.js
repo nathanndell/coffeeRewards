@@ -17,7 +17,7 @@ test('Staff opens sign-in from either customer tab without changing the selected
   const context = {
     document: { getElementById: get, documentElement: { style: { setProperty() {} } }, querySelectorAll: () => [card, rewards] },
     localStorage: { getItem: () => 'test-id' },
-    navigator: {}, fetch: () => new Promise(() => {}), setInterval() {}, setTimeout() {}, console
+    window: { location: { hash: '' } }, URLSearchParams, navigator: {}, fetch: () => new Promise(() => {}), setInterval() {}, setTimeout() {}, console
   };
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
   vm.runInNewContext(script, context);

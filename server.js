@@ -144,14 +144,15 @@ async function customerAuthorized(req, res, next) {
 }
 
 function localRegister(id, optIn) {
-  if (!Object.prototype.hasOwnProperty.call(store.customers, id)) {
+  const created = !Object.prototype.hasOwnProperty.call(store.customers, id);
+  if (created) {
     const c = getCustomer(id);
     c.marketing_opt_in = optIn;
     c.marketing_updated_at = new Date().toISOString();
     c.marketing_consent_version = CONSENT_VERSION;
     saveStore();
   }
-  return { marketing_opt_in: !!store.customers[id].marketing_opt_in };
+  return { marketing_opt_in: !!store.customers[id].marketing_opt_in, created };
 }
 
 // First registration records the opt-in once. Signing in again never resets it.
@@ -159,7 +160,7 @@ app.post('/api/me/register', customerAuthorized, async (req, res, next) => {
   if (!req.body || typeof req.body.marketingConsent !== 'boolean') return res.status(400).json({ error: 'Invalid preference' });
   try {
     const preference = database ? await database.register(req.customerId, req.body.marketingConsent, CONSENT_VERSION) : localRegister(req.customerId, req.body.marketingConsent);
-    res.json({ marketingConsent: preference.marketing_opt_in });
+    res.json({ marketingConsent: preference.marketing_opt_in, created: preference.created });
   } catch (err) { next(err); }
 });
 app.get('/api/me', customerAuthorized, async (req, res, next) => {

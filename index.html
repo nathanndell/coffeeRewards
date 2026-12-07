@@ -145,12 +145,14 @@ dialog .cta{margin-top:var(--s2)}
       <input class="code-input" id="emailinput" type="email" autocomplete="email" required placeholder="you@example.com">
       <label class="consent"><input id="marketingoptin" type="checkbox"><span>I’d like occasional marketing emails from Fima Coffee House. Optional; you can change your choice any time.</span></label>
       <p class="note" style="text-align:left;font-size:14px;margin-top:var(--s2)">For new accounts only. Existing preferences won’t change when you sign in.</p>
-      <button class="cta" id="sendcode" type="submit">Email me a code</button>
+      <button class="cta" id="sendcode" type="submit">Email me a sign-in link</button>
     </form>
     <form id="codeform" hidden>
-      <label class="field-label" for="otpinput">Verification code</label>
-      <input class="code-input" id="otpinput" inputmode="numeric" autocomplete="one-time-code" required placeholder="Enter your code">
-      <button class="cta" id="verifycode" type="submit">Verify and continue</button>
+      <p>Check your email for your sign-in link. You can open it in your browser.</p>
+      <p>If using the iPhone home-screen app, copy the link from the email without opening it, then paste it below to sign in here.</p>
+      <label class="field-label" for="otpinput">Paste sign-in link</label>
+      <input class="code-input" id="otpinput" type="url" autocomplete="off" required placeholder="Paste your email link">
+      <button class="cta" id="verifycode" type="submit">Continue in this app</button>
       <button class="link" id="changeemail" type="button">Use a different email</button>
     </form>
     <p class="auth-error" id="authmessage" role="status" aria-live="polite"></p>
@@ -228,7 +230,7 @@ var CARD_COLOR        = 'brown';  // 'brown' | 'green' | 'mustard'
 var STAMPS_PER_COFFEE = 8;        // <-- number of stamps needed for a free coffee
 
 /* Customer card IDs are the verified Supabase user ID, not a device ID. */
-var CID=null, authClient=null, signedInEmail='', authEpoch=0;
+var CID=null, authClient=null, authOrigin='', signedInEmail='', authEpoch=0;
 var PENDING_KEY='fima-pending-consent';
 
 /* ----- State (server is the source of truth; this mirrors it) ----- */
@@ -320,7 +322,7 @@ function render(){
 }
 function toast(t){var el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(function(){el.classList.remove('show');},2800);}
 
-/* ----- Email-code sign-in and optional marketing preference ----- */
+/* ----- Email-link sign-in and optional marketing preference ----- */
 function showSignIn(message){
   authEpoch++;
   CID=null; signedInEmail=''; S.loaded=false; S.n=0; S.history=[];
@@ -338,13 +340,18 @@ async function activateSession(session){
     var pending=null;
     try{ pending=JSON.parse(localStorage.getItem(PENDING_KEY)||'null'); }catch(e){}
     var matches=pending && pending.email && session.user.email && pending.email.toLowerCase()===session.user.email.toLowerCase();
-    await customerApi('/api/me/register',{marketingConsent:!!(matches && pending.consent)},session.user.id);
+    var registration=await customerApi('/api/me/register',{marketingConsent:!!(matches && pending.consent)},session.user.id);
     if(epoch!==authEpoch)return;
     localStorage.removeItem(PENDING_KEY);
-    CID=session.user.id; signedInEmail=session.user.email||'';
+    CID=session.user.id; signedInEmail=session.user.email||''; S.marketingConsent=registration.marketingConsent;
     $('authscreen').hidden=true; $('app').hidden=false;
     document.querySelectorAll('nav button[data-tab]').forEach(function(b){b.disabled=false;});
     $('authmessage').textContent=''; render(); await refresh();
+    // An email link may open in another browser with separate storage. Never
+    // assume consent; let a newly registered user choose again in that context.
+    if(epoch===authEpoch && CID && !matches && registration.created){
+      openPreferences(); $('preferenceserror').textContent='Please review your optional email preference.';
+    }
   }catch(err){
     if(epoch!==authEpoch)return;
     $('authmessage').textContent='Could not load your account. Check your connection and try again.';
@@ -352,10 +359,15 @@ async function activateSession(session){
   }finally{ setAuthBusy(false); }
 }
 async function initAuth(){
+  // Supabase redirects expired/used links with an error in the URL fragment.
+  var fragment=new URLSearchParams((window.location.hash||'').replace(/^#/,''));
+  var linkError=fragment.has('error') || fragment.has('error_code');
+  if(linkError && window.history)window.history.replaceState(null,'',window.location.pathname+window.location.search);
   $('authmessage').textContent='Connecting…';
   try{
     var config=await apiGet('/api/config');
     if(!config.supabaseUrl || !config.supabaseAnonKey || !window.supabase) throw new Error('Sign-in not configured');
+    authOrigin=new URL(config.supabaseUrl).origin;
     authClient=window.supabase.createClient(config.supabaseUrl,config.supabaseAnonKey);
     authClient.auth.onAuthStateChange(function(event,session){
       if(event==='SIGNED_OUT')showSignIn();
@@ -367,30 +379,38 @@ async function initAuth(){
     var session=await authClient.auth.getSession();
     if(session.error)throw session.error;
     if(session.data.session)await activateSession(session.data.session);
-    else showSignIn();
+    else showSignIn(linkError ? 'That sign-in link has expired or was already used. Please request a new one.' : '');
   }catch(err){ $('authmessage').textContent='Sign-in is unavailable. Check the server configuration and your connection.'; $('authretry').hidden=false; }
 }
 $('emailform').onsubmit=async function(e){
   e.preventDefault(); if(!authClient){ $('authmessage').textContent='Sign-in is unavailable. Please try again.'; return; }
   var email=$('emailinput').value.trim(); if(!email)return;
-  setAuthBusy(true); $('authmessage').textContent='Sending your code…';
+  setAuthBusy(true); $('authmessage').textContent='Sending your sign-in link…';
   try{
-    var result=await authClient.auth.signInWithOtp({email:email,options:{shouldCreateUser:true}});
+    var result=await authClient.auth.signInWithOtp({email:email,options:{shouldCreateUser:true,emailRedirectTo:window.location.origin+'/'}});
     if(result.error)throw result.error;
     localStorage.setItem(PENDING_KEY,JSON.stringify({email:email,consent:$('marketingoptin').checked}));
     signedInEmail=email; $('emailform').hidden=true; $('codeform').hidden=false;
-    $('authmessage').textContent='Check your email for your verification code.'; $('otpinput').focus();
-  }catch(err){ $('authmessage').textContent='Could not send a code. Check your email and try again later.'; }
+    $('authmessage').textContent='Check your email for your sign-in link.'; $('otpinput').focus();
+  }catch(err){ $('authmessage').textContent='Could not send a sign-in link. Check your email and try again later.'; }
   finally{ setAuthBusy(false); }
 };
 $('codeform').onsubmit=async function(e){
   e.preventDefault(); if(!authClient)return;
-  setAuthBusy(true); $('authmessage').textContent='Checking your code…';
+  setAuthBusy(true); $('authmessage').textContent='Checking your sign-in link…';
   try{
-    var result=await authClient.auth.verifyOtp({email:signedInEmail,token:$('otpinput').value.trim(),type:'email'});
+    // Never navigate to or send arbitrary URLs. Only extract a Supabase token
+    // from our own configured Auth endpoint; the SDK verifies it with Supabase.
+    var link=new URL($('otpinput').value.trim());
+    var type=link.searchParams.get('type'), token=link.searchParams.get('token');
+    if(link.origin!==authOrigin || link.pathname!=='/auth/v1/verify' || !['signup','magiclink','email'].includes(type) || !/^[a-zA-Z0-9_-]{16,256}$/.test(token||'')) throw new Error('Invalid sign-in link');
+    var result=await authClient.auth.verifyOtp({token_hash:token,type:type});
     if(result.error || !result.data.session)throw result.error||new Error('No session');
-    await activateSession(result.data.session);
-  }catch(err){ $('authmessage').textContent='That code could not be verified. Check it and try again.'; }
+    if(!result.data.session.user.email || result.data.session.user.email.toLowerCase()!==signedInEmail.toLowerCase()){
+      await authClient.auth.signOut({scope:'local'}); throw new Error('Wrong email account');
+    }
+    $('otpinput').value=''; await activateSession(result.data.session);
+  }catch(err){ $('authmessage').textContent='That link could not be verified. Copy the unused link from your email, or request a new one.'; }
   finally{ setAuthBusy(false); }
 };
 $('changeemail').onclick=function(){ $('codeform').hidden=true; $('emailform').hidden=false; $('otpinput').value=''; $('authmessage').textContent=''; };

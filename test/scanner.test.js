@@ -26,7 +26,7 @@ function setupScanner({ getUserMedia, frame }) {
       getElementById: get, documentElement: { style: { setProperty() {} } },
       querySelectorAll: () => [], createElement: name => name === 'video' ? video : canvas
     },
-    window: { jsQR }, navigator: { mediaDevices: { getUserMedia } },
+    window: { jsQR, location: { hash: '' } }, URLSearchParams, navigator: { mediaDevices: { getUserMedia } },
     localStorage: { getItem: () => 'local-customer' },
     fetch: async url => { requested.push(url); return { ok: true, json: async () => ({ stamps: 0, goal: 8, history: [] }) }; },
     setInterval() {}, setTimeout, clearTimeout, console
