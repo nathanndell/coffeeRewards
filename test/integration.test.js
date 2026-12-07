@@ -88,9 +88,13 @@ test('QR decodes to the customer ID and staff can stamp and redeem', async (t) =
   assert.equal((await fetch(`${base}/api/customer/${id}`)).status, 404);
   assert.equal((await authGet('/api/me', 'user-one')).status, 404);
   let registration = await authPost('/api/me/register', 'user-one', { marketingConsent: true });
-  assert.equal((await registration.json()).marketingConsent, true);
+  let registered = await registration.json();
+  assert.equal(registered.marketingConsent, true);
+  assert.equal(registered.created, true);
   registration = await authPost('/api/me/register', 'user-one', { marketingConsent: false });
-  assert.equal((await registration.json()).marketingConsent, true, 'returning sign-in must not change consent');
+  registered = await registration.json();
+  assert.equal(registered.marketingConsent, true, 'returning sign-in must not change consent');
+  assert.equal(registered.created, false);
   assert.equal((await authPost('/api/me/marketing', 'user-one', { marketingConsent: false })).status, 200);
   assert.equal((await authGet('/api/me', 'user-one')).status, 200);
   assert.equal((await (await authGet('/api/me', 'user-one')).json()).marketingConsent, false);
