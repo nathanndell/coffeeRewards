@@ -11,6 +11,7 @@ const postgresStore = require('./db/postgres-store');
 const { createClient } = require('@supabase/supabase-js');
 
 const PORT = process.env.PORT || 3000;
+const requireHostedConfig = process.env.VERCEL === '1' || !!process.env.VERCEL_ENV || process.env.NODE_ENV === 'production';
 const DATA_DIR = path.join(__dirname, 'data');
 const STORE_FILE = path.join(DATA_DIR, 'store.json');
 
@@ -27,7 +28,17 @@ function loadStore() {
   }
 }
 
-let store = loadStore();
+// Vercel Functions do not have durable writable local storage. Fail closed
+// rather than silently keeping rewards only in an individual function instance.
+if (requireHostedConfig) {
+  const required = ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'STAFF_PASSCODE'];
+  const missing = required.filter(name => !process.env[name] || !process.env[name].trim());
+  if (missing.length) throw new Error(`Hosted deployment requires: ${missing.join(', ')}`);
+  if (process.env.STAFF_PASSCODE.length < 8 || process.env.STAFF_PASSCODE === '1234') {
+    throw new Error('Hosted deployment requires a non-default staff passcode of at least 8 characters');
+  }
+}
+let store = requireHostedConfig ? { ...DEFAULTS, customers: {} } : loadStore();
 // A database URL is server-side only. Never fall back to local storage on connection errors.
 const database = process.env.DATABASE_URL
   ? postgresStore(new Pool({ connectionString: process.env.DATABASE_URL, max: 5 }), store.goal)
@@ -253,4 +264,8 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Service unavailable' });
 });
 
-app.listen(PORT, () => console.log(`Fima rewards server listening on port ${PORT} (${database ? 'PostgreSQL' : 'local JSON'})`));
+// Export the handler for Vercel; only open a port when run directly.
+module.exports = app;
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`Fima rewards server listening on port ${PORT} (${database ? 'PostgreSQL' : 'local JSON'})`));
+}
