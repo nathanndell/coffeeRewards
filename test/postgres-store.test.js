@@ -22,6 +22,11 @@ test('PostgreSQL adapter creates a customer and applies stamp and redemption lim
     assert.equal((await store.register(newId, true, 'fima-marketing-v1')).marketing_opt_in, false);
     assert.equal(await store.setMarketing('unknown', true, 'fima-marketing-v1'), null);
     const id = 'test-customer';
+    assert.equal(await store.getCustomer(id), null);
+    assert.equal(await store.stamp(id), null);
+    assert.equal(await store.redeem(id, 'test date'), null);
+    assert.equal(await store.getCustomer(id), null);
+    assert.equal((await store.register(id, true, 'fima-marketing-v1')).marketing_opt_in, true);
     assert.equal((await store.getCustomer(id)).stamps, 0);
     assert.equal(await store.redeem(id, 'test date'), null);
     for (let i = 1; i <= 8; i++) assert.equal((await store.stamp(id)).stamps, i);

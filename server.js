@@ -9,6 +9,9 @@ const QRCode = require('qrcode');
 const { Pool } = require('pg');
 const postgresStore = require('./db/postgres-store');
 const { createClient } = require('@supabase/supabase-js');
+const { createHash } = require('crypto');
+const net = require('net');
+const { postgresStaffLimit, memoryStaffLimit } = require('./db/staff-limit');
 
 const PORT = process.env.PORT || 3000;
 const requireHostedConfig = process.env.VERCEL === '1' || !!process.env.VERCEL_ENV || process.env.NODE_ENV === 'production';
@@ -40,9 +43,9 @@ if (requireHostedConfig) {
 }
 let store = requireHostedConfig ? { ...DEFAULTS, customers: {} } : loadStore();
 // A database URL is server-side only. Never fall back to local storage on connection errors.
-const database = process.env.DATABASE_URL
-  ? postgresStore(new Pool({ connectionString: process.env.DATABASE_URL, max: 5 }), store.goal)
-  : null;
+const pool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5 }) : null;
+const database = pool ? postgresStore(pool, store.goal) : null;
+const staffLimit = pool ? postgresStaffLimit(pool) : memoryStaffLimit();
 const staffPasscode = process.env.STAFF_PASSCODE || store.staffPasscode;
 const supabaseUrl = process.env.SUPABASE_URL || '';
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || '';
@@ -109,14 +112,29 @@ app.get('/api/health', (req, res) => res.json({ ok: true, goal: store.goal }));
 // Public config (no secrets).
 app.get('/api/config', (req, res) => res.json({ goal: store.goal, supabaseUrl, supabaseAnonKey }));
 
-// Verify a staff passcode (used by the staff sign-in screen).
-app.post('/api/staff/verify', (req, res) => {
-  const passcode = req.body && req.body.passcode;
-  if (passcode !== staffPasscode) {
-    return res.status(401).json({ error: 'Invalid staff passcode' });
-  }
-  res.json({ ok: true });
-});
+// Only trust Vercel's forwarded client address on Vercel. Other hosts use the
+// direct socket address, not user-supplied proxy headers.
+function staffClientKey(req) {
+  const forwarded = process.env.VERCEL === '1' ? (req.get('x-forwarded-for') || '').split(',')[0].trim() : '';
+  const address = net.isIP(forwarded) ? forwarded : (process.env.VERCEL === '1' ? 'unknown-vercel-client' : req.socket.remoteAddress || 'unknown-client');
+  return createHash('sha256').update(address).digest('hex');
+}
+async function staffAuthorized(req, res, next) {
+  const valid = typeof req.body?.passcode === 'string' && req.body.passcode === staffPasscode;
+  try {
+    const lockedUntil = await staffLimit.check(staffClientKey(req), valid);
+    // Clean up old counters occasionally; no passcodes or plaintext IPs are stored.
+    if (Math.random() < 0.01) staffLimit.cleanup().catch(err => console.error('Staff limiter cleanup failed:', err.message));
+    if (lockedUntil && lockedUntil > Date.now()) {
+      res.set('Retry-After', String(Math.max(1, Math.ceil((lockedUntil - Date.now()) / 1000))));
+      return res.status(429).json({ error: 'Too many incorrect attempts. Try again in 15 minutes.' });
+    }
+    if (!valid) return res.status(401).json({ error: 'Invalid staff passcode' });
+    next();
+  } catch (err) { next(err); }
+}
+
+app.post('/api/staff/verify', staffAuthorized, (req, res) => res.json({ ok: true }));
 
 // Generate a QR locally instead of relying on a third-party browser script.
 app.get('/api/qr/:id', async (req, res) => {
@@ -200,39 +218,32 @@ app.post('/api/me/marketing', customerAuthorized, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Staff authorisation: passcode must accompany mutating requests.
-function staffAuthorized(req, res) {
-  const passcode = req.body && req.body.passcode;
-  if (passcode !== staffPasscode) {
-    res.status(401).json({ error: 'Invalid staff passcode' });
-    return false;
-  }
-  return true;
-}
-
 // Staff lookups require the staff passcode; customer details are not public.
-app.post('/api/staff/customer', async (req, res, next) => {
-  if (!staffAuthorized(req, res)) return;
+app.post('/api/staff/customer', staffAuthorized, async (req, res, next) => {
   const id = req.body && req.body.customerId;
   if (!validCustomerId(id)) return res.status(400).json({ error: 'Invalid customerId' });
   try {
-    const c = database ? await database.getCustomer(id) : getCustomer(id);
+    const c = database ? await database.getCustomer(id) : (Object.prototype.hasOwnProperty.call(store.customers, id) ? store.customers[id] : null);
+    if (!c) return res.status(404).json({ error: 'Customer not found' });
     res.json(publicView(c));
   } catch (err) { next(err); }
 });
 
 // Conditional database updates make competing stamps and redemptions atomic.
-app.post('/api/stamp', async (req, res, next) => {
-  if (!staffAuthorized(req, res)) return;
+app.post('/api/stamp', staffAuthorized, async (req, res, next) => {
   const id = req.body && req.body.customerId;
   if (!validCustomerId(id)) return res.status(400).json({ error: 'Invalid customerId' });
   try {
     if (database) {
       const c = await database.stamp(id);
-      if (!c) return res.status(409).json({ error: 'ALREADY_FULL', ...publicView(await database.getCustomer(id)) });
+      if (!c) {
+        const existing = await database.getCustomer(id);
+        return existing ? res.status(409).json({ error: 'ALREADY_FULL', ...publicView(existing) }) : res.status(404).json({ error: 'Customer not found' });
+      }
       return res.json(publicView(c));
     }
-    const c = getCustomer(id);
+    const c = Object.prototype.hasOwnProperty.call(store.customers, id) ? store.customers[id] : null;
+    if (!c) return res.status(404).json({ error: 'Customer not found' });
     if (c.stamps >= store.goal) return res.status(409).json({ error: 'ALREADY_FULL', ...publicView(c) });
     c.stamps += 1;
     saveStore();
@@ -240,17 +251,20 @@ app.post('/api/stamp', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-app.post('/api/redeem', async (req, res, next) => {
-  if (!staffAuthorized(req, res)) return;
+app.post('/api/redeem', staffAuthorized, async (req, res, next) => {
   const id = req.body && req.body.customerId;
   if (!validCustomerId(id)) return res.status(400).json({ error: 'Invalid customerId' });
   try {
     if (database) {
       const c = await database.redeem(id, todayLabel());
-      if (!c) return res.status(400).json({ error: 'NOT_READY', ...publicView(await database.getCustomer(id)) });
+      if (!c) {
+        const existing = await database.getCustomer(id);
+        return existing ? res.status(400).json({ error: 'NOT_READY', ...publicView(existing) }) : res.status(404).json({ error: 'Customer not found' });
+      }
       return res.json(publicView(c));
     }
-    const c = getCustomer(id);
+    const c = Object.prototype.hasOwnProperty.call(store.customers, id) ? store.customers[id] : null;
+    if (!c) return res.status(404).json({ error: 'Customer not found' });
     if (c.stamps < store.goal) return res.status(400).json({ error: 'NOT_READY', ...publicView(c) });
     c.stamps -= store.goal;
     c.history.push(todayLabel());

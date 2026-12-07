@@ -190,7 +190,7 @@ dialog .cta{margin-top:var(--s2)}
 <dialog id="stafflogin" aria-labelledby="slt">
   <h2 id="slt">Staff sign-in</h2>
   <p>Enter the shop passcode to scan customer codes.</p>
-  <input class="code-input" id="staffpass" type="password" inputmode="numeric" placeholder="Passcode" autocomplete="off">
+  <input class="code-input" id="staffpass" type="password" placeholder="Passcode" autocomplete="off">
   <p class="note burgundy" id="staffloginerr" style="margin-top:var(--s2);min-height:1em"></p>
   <button class="cta" id="staffsignin" style="margin-top:var(--s2)">Sign in</button>
   <button class="link" id="stafflogincancel">Cancel</button>
@@ -456,9 +456,9 @@ $('stafflogincancel').onclick=function(){$('stafflogin').close();};
 $('staffsignin').onclick=function(){
   var pc=$('staffpass').value;
   apiPost('/api/staff/verify',{passcode:pc}).then(function(){
-    PASSCODE=pc; $('stafflogin').close(); openStaff();
+    PASSCODE=pc; $('staffpass').value=''; $('stafflogin').close(); openStaff();
   }).catch(function(e){
-    $('staffloginerr').textContent=(e.status===401)?'Incorrect passcode':'Could not sign in';
+    $('staffloginerr').textContent=e.status===429?'Too many incorrect attempts. Please try again in 15 minutes.':(e.status===401?'Incorrect passcode':'Could not sign in');
   });
 };
 
@@ -477,19 +477,19 @@ function loadCustomer(id){
     $('staffactions').style.display='flex';
     $('staffadd').disabled=full;
     $('staffredeem').disabled=!full;
-  }).catch(function(){ $('staffinfo').textContent='Customer not found'; $('staffactions').style.display='none'; });
+  }).catch(function(e){ currentCust=null; $('staffinfo').textContent=e.status===404?'Customer not found. Check the code and try again.':(e.status===429?'Too many incorrect attempts. Please try again in 15 minutes.':'Could not look up customer. Please try again.'); $('staffactions').style.display='none'; });
 }
 $('staffadd').onclick=function(){
   if(!currentCust)return;
   apiPost('/api/stamp',{customerId:currentCust,passcode:PASSCODE}).then(function(){
     toast('Stamp added'); loadCustomer(currentCust); refresh();
-  }).catch(function(e){ toast(e.status===401?'Sign in again':((e.data&&e.data.error)||'Error')); });
+  }).catch(function(e){ toast(e.status===429?'Too many attempts. Try again in 15 minutes.':(e.status===401?'Sign in again':'Error')); });
 };
 $('staffredeem').onclick=function(){
   if(!currentCust)return;
   apiPost('/api/redeem',{customerId:currentCust,passcode:PASSCODE}).then(function(){
     toast('Free coffee redeemed'); loadCustomer(currentCust); refresh();
-  }).catch(function(e){ toast(e.status===409?'Already redeemed':(e.status===400?'Not ready':((e.data&&e.data.error)||'Error'))); });
+  }).catch(function(e){ toast(e.status===429?'Too many attempts. Try again in 15 minutes.':(e.status===409?'Already redeemed':(e.status===400?'Not ready':'Error'))); });
 };
 
 /* ----- Camera scan: software QR decoder, including browsers without BarcodeDetector ----- */
